@@ -1,0 +1,80 @@
+import React, { useEffect, useState } from 'react';
+import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import { useDispatch } from 'react-redux';
+
+import Colors from '../../themes/colors';
+import DashboardHeader from '../DashboardHeader/DashboardHeader';
+import BottomNav from '../BottomNav/BottomNav';
+import AppLayout from '../AppLayout/AppLayout';
+import BackHeader from '../BackHeader/BackHeader';
+import useWorkflow from '../../hooks/useWorkflow';
+import { checkEscalations } from '../../redux/slice/workflowSlice';
+import { navigateTo } from '../../navigation/navigationRef';
+
+// Dashboard layout: navy header with live bell count, scroll body, role-based bottom nav.
+export const DashboardShell = ({ navigation, active, children }) => {
+  const { myNotifications } = useWorkflow();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    setTimeout(() => setRefreshing(false), 500);
+  };
+
+  return (
+    <View style={styles.root}>
+      <LinearGradient colors={Colors.gradients.navy} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.header}>
+        <DashboardHeader
+          unreadCount={myNotifications.length}
+          onNotificationPress={() => {
+            navigation?.navigate?.('Notifications');
+            navigateTo('Notifications');
+          }}
+          onProfilePress={() => navigation?.navigate?.('ProfileScreen')}
+        />
+      </LinearGradient>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />}
+      >
+        {children}
+      </ScrollView>
+      <BottomNav active={active} />
+    </View>
+  );
+};
+
+// Inner screen layout with back header.
+export const SubShell = ({ navigation, title, children, rightIcon, onRightPress, scroll = true }) => (
+  <AppLayout>
+    <BackHeader navigation={navigation} title={title} rightIcon={rightIcon} onRightPress={onRightPress} />
+    <View style={styles.root}>
+      {scroll ? (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+          {children}
+        </ScrollView>
+      ) : (
+        children
+      )}
+    </View>
+  </AppLayout>
+);
+
+// Invisible: checks gate-wait escalations every 20s while logged in.
+export const WorkflowTicker = () => {
+  const dispatch = useDispatch();
+  useEffect(() => {
+    dispatch(checkEscalations());
+    const t = setInterval(() => dispatch(checkEscalations()), 20000);
+    return () => clearInterval(t);
+  }, [dispatch]);
+  return null;
+};
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: Colors.background },
+  header: { zIndex: 10, elevation: 4 },
+  scroll: { padding: 14, paddingBottom: 28 },
+});

@@ -98,14 +98,23 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
+          
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
+        packagingOptions {
+        pickFirst "lib/**/libc++_shared.so"
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            outputFileName = "Amber-AI-${variant.buildType.name}-${defaultConfig.versionName}.apk"
+        }
+    }
 }
+
 
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
@@ -117,3 +126,6 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+
+apply from: "../../node_modules/react-native-vector-icons/fonts.gradle"
