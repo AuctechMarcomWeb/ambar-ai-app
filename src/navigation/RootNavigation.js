@@ -57,6 +57,7 @@ import VisitorLogScreen from '../Screens/Transport/GateMan/VisitorLog/VisitorLog
 import LiveTripsScreen from '../Screens/Transport/LiveTrips/LiveTripsScreen';
 import { WorkflowTicker } from '../components/Workflow/Shells';
 import { HOME_ROUTE, normalizeRole } from '../utils/workflow';
+import colors from '../themes/colors';
 
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
@@ -268,8 +269,11 @@ const AuthNavigation = ({ userRole }) => {
         headerShown: false,
         drawerType: 'slide',
         drawerStyle: {
-          width: '78%',
+          width: '80%',
+          backgroundColor: colors.background,
         },
+        overlayColor: 'rgba(7, 20, 71, 0.55)',
+        swipeEnabled: true,
       }}
       drawerContent={props => <Sidebar navigation={props.navigation} />}
     >

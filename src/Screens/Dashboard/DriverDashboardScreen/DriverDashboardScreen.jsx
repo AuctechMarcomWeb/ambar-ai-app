@@ -12,7 +12,10 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import { useDispatch, useSelector } from 'react-redux';
-import { driverArrived, driverAction } from '../../../redux/slice/workflowSlice';
+import {
+  driverArrived,
+  driverAction,
+} from '../../../redux/slice/workflowSlice';
 import { ROLE_LABEL, isOpen, ownerOf, stageOf } from '../../../utils/workflow';
 
 import Colors from '../../../themes/colors';
@@ -88,13 +91,14 @@ const DriverDashboardScreen = ({ navigation }) => {
   const factoryV = trip?.vid ? vehicles.find(v => v.id === trip.vid) : null;
 
   // 0 Arrived • 1 Loaded (Dispatch) • 2 Gate out (Gateman) • 3 Reached • 4 Unloaded • 5 Departed • 6 Done
-  const stepIndex = !trip || trip.st === 0
-    ? 0
-    : trip.st <= 2
-    ? factoryV && factoryV.st >= 2
-      ? 2
-      : 1
-    : trip.st;
+  const stepIndex =
+    !trip || trip.st === 0
+      ? 0
+      : trip.st <= 2
+      ? factoryV && factoryV.st >= 2
+        ? 2
+        : 1
+      : trip.st;
 
   const isCompleted = stepIndex >= STEPS.length;
   const activeStep = STEPS[Math.min(stepIndex, STEPS.length - 1)];
@@ -111,8 +115,12 @@ const DriverDashboardScreen = ({ navigation }) => {
     if (!factoryV) return 'Inside factory.';
     const owner = isOpen(factoryV) ? ROLE_LABEL[ownerOf(factoryV)] : '';
     return stepIndex === 1
-      ? `Inside factory • ${stageOf(factoryV)}${owner ? ` (${owner})` : ''}. Dispatch Manager will mark loading complete.`
-      : `Loaded ✔ • ${stageOf(factoryV)}${owner ? ` (${owner})` : ''}. Gate Security will mark your exit.`;
+      ? `Inside factory • ${stageOf(factoryV)}${
+          owner ? ` (${owner})` : ''
+        }. Dispatch Manager will mark loading complete.`
+      : `Loaded ✔ • ${stageOf(factoryV)}${
+          owner ? ` (${owner})` : ''
+        }. Gate Security will mark your exit.`;
   })();
 
   const handleMainButton = () => {
@@ -241,7 +249,9 @@ const DriverDashboardScreen = ({ navigation }) => {
               color={Colors.textInverse}
             />
             <Text style={styles.heroMaterial} numberOfLines={1}>
-              {factoryV?.loadedMaterial || factoryV?.material || TRIP_DATA.materialName}{' '}
+              {factoryV?.loadedMaterial ||
+                factoryV?.material ||
+                TRIP_DATA.materialName}{' '}
               • {factoryV?.cu || TRIP_DATA.customerName}
             </Text>
           </View>
@@ -543,7 +553,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     borderRadius: 18,
-    padding: 16,
+    padding: 10,
     marginBottom: 14,
     elevation: 4,
     shadowColor: Colors.primary,
@@ -555,7 +565,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 6,
   },
   vehicleBadge: {
     flexDirection: 'row',

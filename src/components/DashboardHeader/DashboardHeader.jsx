@@ -3,10 +3,10 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { useNavigation } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import Colors from '../../themes/colors';
 import { FontFamily, FontSize } from '../../themes/typography';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 const DashboardHeader = ({
   unreadCount = 1,
@@ -21,8 +21,9 @@ const DashboardHeader = ({
       navigation.openDrawer();
     }
   };
+
   return (
-    <SafeAreaView style={styles.header}>
+    <SafeAreaView edges={['top']} style={styles.header}>
       <View style={styles.leftSection}>
         <TouchableOpacity
           style={styles.iconBtn}
@@ -32,14 +33,14 @@ const DashboardHeader = ({
         >
           <MaterialCommunityIcons
             name="menu"
-            size={25}
+            size={24}
             color={Colors.white || '#FFFFFF'}
           />
         </TouchableOpacity>
 
         <View style={styles.brandBlock}>
           <View style={styles.brandTopRow}>
-            <Svg width={28} height={22} viewBox="0 0 120 96">
+            <Svg width={24} height={20} viewBox="0 0 120 96">
               <Path
                 d="M58 8 L20 84 L38 84 L62 34 L76 62 L92 54 L66 8 Z"
                 fill={Colors.white || '#FFFFFF'}
@@ -72,7 +73,7 @@ const DashboardHeader = ({
         >
           <MaterialCommunityIcons
             name="bell-outline"
-            size={22}
+            size={21}
             color={Colors.white || '#FFFFFF'}
           />
           {unreadCount > 0 && (
@@ -88,7 +89,7 @@ const DashboardHeader = ({
           onPress={onProfilePress}
           accessibilityLabel="Profile"
         >
-          <MaterialCommunityIcons name="account" size={22} color="#0A2240" />
+          <MaterialCommunityIcons name="account" size={20} color="#0A2240" />
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -100,9 +101,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 16,
     backgroundColor: 'transparent',
   },
   leftSection: {
@@ -115,15 +115,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   iconBtn: {
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 2,
     position: 'relative',
   },
   brandBlock: {
-    marginLeft: 8,
+    marginLeft: 4,
     flexShrink: 1,
   },
   brandTopRow: {
@@ -131,28 +130,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brandTitle: {
-    fontSize: FontSize?.lg || 20,
+    fontSize: FontSize?.lg || 19,
     fontFamily: FontFamily?.bold || undefined,
     fontWeight: '700',
     color: Colors.white || '#FFFFFF',
-    marginLeft: 6,
+    marginLeft: 5,
+    lineHeight: 22,
   },
   brandAI: {
     color: Colors.primary || '#FF7A00',
   },
   brandSub: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontFamily: FontFamily?.regular || undefined,
     color: 'rgba(255, 255, 255, 0.78)',
-    marginTop: -1,
+    marginTop: -2,
+    lineHeight: 13,
   },
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    minWidth: 15,
-    height: 15,
-    borderRadius: 7.5,
+    top: 3,
+    right: 3,
+    minWidth: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: '#EF4444',
     justifyContent: 'center',
     alignItems: 'center',
@@ -161,18 +162,18 @@ const styles = StyleSheet.create({
     borderColor: '#071930',
   },
   badgeText: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: '700',
     color: '#FFFFFF',
   },
   profileBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: '#E2E8F0',
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 6,
+    marginLeft: 4,
   },
 });
 

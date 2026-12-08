@@ -1,12 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  StatusBar,
-  Platform,
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -15,17 +13,172 @@ import Svg, { Path, Polygon } from 'react-native-svg';
 
 import { FontFamily, FontSize } from '../../themes/typography';
 import colors from '../../themes/colors';
+import {
+  HOME_ROUTE,
+  ROLE,
+  ROLE_LABEL,
+  normalizeRole,
+} from '../../utils/workflow';
 import AppLayout from '../AppLayout/AppLayout';
 
-const PRIMARY_ORANGE = colors?.primary || '#FF7A00';
-const DARK_NAVY = ['#061426', '#0A2240', '#123663'];
+// Drawer entries are mapped to screens that actually exist in AuthStack.
+// Nested screens (Compliance / Alerts / Maintenance) live inside the "More" stack.
+const MENU_ITEMS = [
+  {
+    key: 'Dashboard',
+    label: 'Dashboard',
+    icon: 'view-dashboard-outline',
+    activeIcon: 'view-dashboard',
+    home: true,
+    tint: colors.successBg,
+    accent: colors.primary,
+  },
+  {
+    key: 'VehicleWorkflow',
+    label: 'Vehicle Workflow',
+    icon: 'transit-connection-variant',
+    route: 'VehicleWorkflow',
+    roles: [ROLE.ADMIN, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.GATE],
+    tint: colors.successBg,
+    accent: colors.primary,
+  },
+  {
+    key: 'VehicleEntry',
+    label: 'Gate Entry',
+    icon: 'login-variant',
+    route: 'VehicleEntry',
+    roles: [ROLE.GATE, ROLE.ADMIN],
+    tint: colors.successBg,
+    accent: colors.success,
+  },
+  {
+    key: 'VehicleExit',
+    label: 'Gate Exit',
+    icon: 'logout-variant',
+    route: 'VehicleExit',
+    roles: [ROLE.GATE, ROLE.ADMIN],
+    tint: colors.warningBg,
+    accent: colors.warning,
+  },
+  {
+    key: 'VisitorLog',
+    label: 'Visitor Log',
+    icon: 'car-side',
+    route: 'VisitorLog',
+    roles: [ROLE.GATE, ROLE.ADMIN],
+    tint: colors.infoBg,
+    accent: colors.info,
+  },
+  {
+    key: 'LiveTrips',
+    label: 'Live Trips',
+    icon: 'map-marker-path',
+    route: 'LiveTrips',
+    roles: [ROLE.ADMIN, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.DRIVER],
+    tint: colors.primaryBg,
+    accent: colors.accent,
+  },
+  {
+    key: 'BillingInvoice',
+    label: 'Billing & Invoice',
+    icon: 'receipt-outline',
+    route: 'BillingInvoice',
+    roles: [ROLE.AC, ROLE.ADMIN],
+    tint: colors.successBg,
+    accent: colors.success,
+  },
+  {
+    key: 'Tasks',
+    label: 'Work Management',
+    icon: 'clipboard-text-outline',
+    activeIcon: 'clipboard-text',
+    route: 'Tasks',
+    roles: [ROLE.ADMIN, ROLE.TM, ROLE.DM, ROLE.UM],
+    tint: colors.infoBg,
+    accent: colors.info,
+  },
+  {
+    key: 'Reports',
+    label: 'Reports',
+    icon: 'chart-bar',
+    route: 'Reports',
+    params: { screen: 'ReportsList' },
+    activeNames: ['Reports', 'ReportsList', 'ReportDetails'],
+    tint: colors.primaryBg,
+    accent: colors.accent,
+  },
+  {
+    key: 'Compliance',
+    label: 'Compliance',
+    icon: 'file-check-outline',
+    activeIcon: 'file-check',
+    route: 'More',
+    params: { screen: 'Compliance' },
+    activeNames: ['Compliance', 'ComplianceList', 'ComplianceDetails'],
+    tint: colors.infoBg,
+    accent: colors.info,
+  },
+  {
+    key: 'Alerts',
+    label: 'Alerts',
+    icon: 'bell-alert-outline',
+    activeIcon: 'bell-alert',
+    route: 'More',
+    params: { screen: 'Alerts' },
+    activeNames: ['Alerts', 'AlertsList', 'AlertDetails'],
+    tint: colors.dangerBg,
+    accent: colors.danger,
+  },
+  {
+    key: 'Maintenance',
+    label: 'Maintenance',
+    icon: 'wrench-outline',
+    route: 'More',
+    params: { screen: 'Maintenance' },
+    activeNames: ['Maintenance', 'MaintenanceList', 'MaintenanceDetails'],
+    tint: colors.warningBg,
+    accent: colors.warning,
+  },
+  {
+    key: 'AIAssistant',
+    label: 'Ask Amber AI',
+    icon: 'robot-happy-outline',
+    route: 'AIAssistant',
+    tint: colors.primaryBg,
+    accent: colors.accent,
+  },
+  {
+    key: 'Settings',
+    label: 'Settings',
+    icon: 'cog-outline',
+    activeIcon: 'cog',
+    route: 'Settings',
+    tint: colors.successBg,
+    accent: colors.success,
+  },
+];
+
+// Deepest active route name from the nested drawer → stack state.
+const getActiveRouteName = state => {
+  if (!state) return '';
+  const index = state.index ?? 0;
+  const route = state.routes?.[index];
+  if (!route) return '';
+  if (route.state) {
+    return getActiveRouteName(route.state) || route.name;
+  }
+  return route.name;
+};
 
 const Sidebar = ({ navigation }) => {
-  const { user } = useSelector(state => state.user || {});
-  const [expandedMenu, setExpandedMenu] = useState(null);
+  const state = useSelector(s => s.user || {});
+  const user = state.user || state.profile || {};
 
-  const userRole = user?.role || 'Admin';
-  const userName = user?.name || 'Admin User';
+  const role = normalizeRole(user?.role || state.role);
+  const homeRoute = HOME_ROUTE[role] || 'Dashboard';
+  const userName =
+    user?.name || user?.fullName || user?.username || 'Admin User';
+  const roleLabel = ROLE_LABEL[role] || user?.role || 'Admin';
 
   const initials = useMemo(() => {
     const parts = String(userName || 'A')
@@ -39,71 +192,67 @@ const Sidebar = ({ navigation }) => {
       .toUpperCase();
   }, [userName]);
 
-  const allMenus = [
-    { key: 'Dashboard', label: 'Dashboard', icon: 'view-dashboard' },
-    { key: 'Packaging', label: 'Packaging', icon: 'package-variant' },
-    { key: 'PrintingPress', label: 'Printing Press', icon: 'printer' },
-    { key: 'Construction', label: 'Construction', icon: 'hard-hat' },
-    { key: 'VehicleWorkflow', label: 'Transport Workflow', icon: 'truck' },
-    { key: 'LiveTrips', label: 'Live Trips', icon: 'map-marker-path' },
-    { key: 'VisitorLog', label: 'Visitor Log', icon: 'car-side' },
-    { key: 'Compliance', label: 'Compliance', icon: 'file-check' },
-    { key: 'Alerts', label: 'Alerts', icon: 'bell-alert' },
-    { key: 'Reports', label: 'Reports', icon: 'chart-line' },
-    { key: 'Maintenance', label: 'Maintenance', icon: 'wrench' },
-    { key: 'Settings', label: 'Settings', icon: 'cog' },
-  ];
+  const menus = useMemo(
+    () => MENU_ITEMS.filter(menu => !menu.roles || menu.roles.includes(role)),
+    [role],
+  );
 
-  const menus = allMenus;
-  const currentRoute =
-    navigation?.getState?.()?.routes?.[navigation?.getState?.()?.index]?.name;
-
-  const handleMenuPress = menu => {
-    navigation?.navigate?.('AuthStack', { screen: menu.key });
-    navigation?.closeDrawer?.();
-    setExpandedMenu(null);
-  };
+  const activeRoute = getActiveRouteName(navigation?.getState?.());
 
   const isMenuActive = menu => {
-    return currentRoute === menu.key;
+    const routes = menu.activeNames || [menu.home ? homeRoute : menu.route];
+    return routes.includes(activeRoute);
+  };
+
+  const handleMenuPress = menu => {
+    const screen = menu.home ? homeRoute : menu.route;
+    if (!screen) return;
+
+    navigation?.navigate?.('AuthStack', {
+      screen,
+      ...(menu.params ? { params: menu.params } : {}),
+    });
+    navigation?.closeDrawer?.();
   };
 
   return (
     <AppLayout>
       <View style={styles.mainContainer}>
-        <StatusBar backgroundColor="#061426" barStyle="light-content" />
-
-        {/* Header with AMBER Logo */}
+        {/* Header – same navy gradient as the dashboard header */}
         <LinearGradient
-          colors={DARK_NAVY}
+          colors={colors.gradients.navy}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.header}
         >
-          <View style={styles.headerAmberGlow} />
+          <View style={styles.headerGlow} />
 
           <View style={styles.headerTop}>
             <View style={styles.brandRow}>
               <View style={styles.logoMarkBox}>
-                <Svg width={28} height={22} viewBox="0 0 120 96">
+                <Svg width={24} height={20} viewBox="0 0 120 96">
                   <Path
                     d="M58 8 L20 84 L38 84 L62 34 L76 62 L92 54 L66 8 Z"
-                    fill={colors?.white || '#FFFFFF'}
+                    fill={colors.white}
                   />
                   <Path
                     d="M16 86 C36 62, 68 48, 102 52 L96 66 C68 62, 42 72, 24 88 Z"
-                    fill={PRIMARY_ORANGE}
+                    fill={colors.primary}
                   />
                   <Polygon
                     points="76,68 98,64 104,78 82,78"
-                    fill={colors?.gold || '#FBBF24'}
+                    fill={colors.gold}
                   />
                 </Svg>
               </View>
 
               <View style={styles.brandTextGroup}>
-                <Text style={styles.brandTitle}>Amber</Text>
-                <Text style={styles.brandSubtitle}>Operations Control</Text>
+                <Text style={styles.brandTitle}>
+                  Amber <Text style={styles.brandAI}>AI</Text>
+                </Text>
+                <Text style={styles.brandSubtitle} numberOfLines={1}>
+                  Operations Control Center
+                </Text>
               </View>
             </View>
 
@@ -122,42 +271,9 @@ const Sidebar = ({ navigation }) => {
               </TouchableOpacity>
             )}
           </View>
-
-          {/* User Card */}
-          {/* <View style={styles.userCard}>
-          <LinearGradient
-            colors={['#FF8A1E', '#EE6C00']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.userAvatar}
-          >
-            <Text style={styles.avatarInitials}>{initials}</Text>
-          </LinearGradient>
-
-          <View style={styles.userInfo}>
-            <Text style={styles.userName} numberOfLines={1}>
-              {userName}
-            </Text>
-            <View style={styles.roleRow}>
-              <MaterialCommunityIcons
-                name="badge-account-outline"
-                size={13}
-                color="#FDBA74"
-              />
-              <Text style={styles.userRole} numberOfLines={1}>
-                {userRole}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>Online</Text>
-          </View>
-        </View> */}
         </LinearGradient>
 
-        {/* Menu List */}
+        {/* Menu list */}
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
@@ -166,7 +282,6 @@ const Sidebar = ({ navigation }) => {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>NAVIGATION</Text>
             <View style={styles.sectionLine} />
-            {/* <Text style={styles.menuCount}>{menus.length}</Text> */}
           </View>
 
           {menus.map(menu => {
@@ -181,40 +296,53 @@ const Sidebar = ({ navigation }) => {
                 >
                   {isActive ? (
                     <LinearGradient
-                      colors={['#FF8A1E', PRIMARY_ORANGE, '#EA580C']}
+                      colors={colors.gradients.green}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 0 }}
                       style={[styles.menuItem, styles.activeMenuItem]}
                     >
                       <View style={styles.activeMenuIconContainer}>
                         <MaterialCommunityIcons
-                          name={menu.icon || 'circle-outline'}
+                          name={menu.activeIcon || menu.icon}
                           size={20}
-                          color="#FFFFFF"
+                          color={colors.white}
                         />
                       </View>
 
                       <Text style={styles.activeMenuText} numberOfLines={1}>
-                        {menu.label || menu.key}
+                        {menu.label}
                       </Text>
 
-                      <View style={styles.activePillBadge}>
-                        <View style={styles.activeDot} />
-                      </View>
+                      <MaterialCommunityIcons
+                        name="chevron-right"
+                        size={18}
+                        color={colors.white}
+                      />
                     </LinearGradient>
                   ) : (
                     <View style={[styles.menuItem, styles.inactiveMenuItem]}>
-                      <View style={styles.menuIconContainer}>
+                      <View
+                        style={[
+                          styles.menuIconContainer,
+                          { backgroundColor: menu.tint || colors.successBg },
+                        ]}
+                      >
                         <MaterialCommunityIcons
-                          name={menu.icon || 'circle-outline'}
+                          name={menu.icon}
                           size={20}
-                          color={PRIMARY_ORANGE}
+                          color={menu.accent || colors.primary}
                         />
                       </View>
 
                       <Text style={styles.menuText} numberOfLines={1}>
-                        {menu.label || menu.key}
+                        {menu.label}
                       </Text>
+
+                      <MaterialCommunityIcons
+                        name="chevron-right"
+                        size={17}
+                        color={colors.textMuted}
+                      />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -222,15 +350,16 @@ const Sidebar = ({ navigation }) => {
             );
           })}
 
-          {/* Footer */}
           <View style={styles.bottomCard}>
             <View style={styles.bottomLeft}>
               <MaterialCommunityIcons
                 name="robot-happy-outline"
                 size={18}
-                color={PRIMARY_ORANGE}
+                color={colors.accent}
               />
-              <Text style={styles.bottomInfoText}>AucWin • Control Suite</Text>
+              <Text style={styles.bottomInfoText}>
+                Amber AI • Control Suite
+              </Text>
             </View>
             <Text style={styles.versionText}>v1.0</Text>
           </View>
@@ -245,25 +374,24 @@ export default Sidebar;
 const styles = StyleSheet.create({
   mainContainer: {
     flex: 1,
-    backgroundColor: '#EEF3F8',
+    backgroundColor: colors.background,
   },
   header: {
     paddingHorizontal: 14,
-    paddingTop: Platform.OS === 'android' ? 14 : 18,
-    paddingBottom: 16,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    paddingTop: 16,
+    paddingBottom: 0,
+    // borderBottomLeftRadius: 20,
+    // borderBottomRightRadius: 20,
     overflow: 'hidden',
     position: 'relative',
   },
-  headerAmberGlow: {
+  headerGlow: {
     position: 'absolute',
-    right: -28,
-    top: -12,
+    right: -30,
+    top: -14,
     width: 140,
     height: 110,
     borderRadius: 70,
-    backgroundColor: 'rgba(255, 122, 0, 0.22)',
   },
   headerTop: {
     flexDirection: 'row',
@@ -282,26 +410,29 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 10,
   },
   brandTextGroup: {
     flexShrink: 1,
   },
   brandTitle: {
-    fontSize: FontSize?.xl || 20,
-    fontFamily: FontFamily?.bold || undefined,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.3,
+    fontSize: FontSize?.lg || 18,
+    fontFamily: FontFamily?.bold,
+    fontWeight: '700',
+    color: colors.white,
+    lineHeight: 21,
+  },
+  brandAI: {
+    color: colors.primary,
   },
   brandSubtitle: {
-    fontSize: 11,
-    fontFamily: FontFamily?.regular || undefined,
+    fontSize: 10,
+    fontFamily: FontFamily?.regular,
     color: 'rgba(255, 255, 255, 0.78)',
-    marginTop: 2,
+    marginTop: 1,
   },
   closeBtn: {
     width: 30,
@@ -331,19 +462,19 @@ const styles = StyleSheet.create({
   },
   avatarInitials: {
     fontSize: 13,
-    fontFamily: FontFamily?.bold || undefined,
+    fontFamily: FontFamily?.bold,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: colors.white,
   },
   userInfo: {
     flex: 1,
     marginRight: 8,
   },
   userName: {
-    fontSize: FontSize?.sm || 14,
-    fontFamily: FontFamily?.semiBold || undefined,
+    fontSize: FontSize?.sm || 12,
+    fontFamily: FontFamily?.semiBold,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.white,
   },
   roleRow: {
     flexDirection: 'row',
@@ -351,16 +482,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   userRole: {
-    fontSize: 11.5,
-    fontFamily: FontFamily?.medium || undefined,
-    color: '#FDBA74',
+    fontSize: 11,
+    fontFamily: FontFamily?.medium,
+    color: colors.gold,
     fontWeight: '600',
     marginLeft: 5,
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successBg,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
@@ -369,17 +500,17 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#16A34A',
+    backgroundColor: colors.success,
     marginRight: 5,
   },
   statusText: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '700',
-    color: '#15803D',
+    color: colors.success,
   },
   scrollView: {
     flex: 1,
-    backgroundColor: '#EEF3F8',
+    backgroundColor: colors.background,
   },
   scrollContent: {
     paddingHorizontal: 14,
@@ -393,29 +524,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionTitle: {
-    fontSize: 11,
-    fontFamily: FontFamily?.bold || undefined,
+    fontSize: 10.5,
+    fontFamily: FontFamily?.bold,
     fontWeight: '700',
-    color: '#475569',
+    color: colors.textSecondary,
     letterSpacing: 1,
   },
   sectionLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: colors.inputBorder,
     marginHorizontal: 8,
   },
-  menuCount: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: PRIMARY_ORANGE,
-    backgroundColor: '#FFF2E8',
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-    borderRadius: 999,
-  },
   menuWrapper: {
-    marginBottom: 10,
+    marginBottom: 9,
   },
   menuTouch: {
     borderRadius: 14,
@@ -425,35 +547,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: 14,
   },
   inactiveMenuItem: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.cardColor,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.neutral.border,
     elevation: 1,
-    shadowColor: '#0F172A',
+    shadowColor: colors.primaryDark,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
     shadowRadius: 2,
   },
   activeMenuItem: {
     elevation: 3,
-    shadowColor: PRIMARY_ORANGE,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.28,
     shadowRadius: 4,
   },
   menuIconContainer: {
     width: 40,
     height: 40,
     borderRadius: 11,
-    backgroundColor: '#FFF2E8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 14,
+    marginRight: 12,
     flexShrink: 0,
   },
   activeMenuIconContainer: {
@@ -463,38 +584,24 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 14,
+    marginRight: 12,
     flexShrink: 0,
   },
   menuText: {
     flex: 1,
-    fontSize: FontSize?.sm || 14,
-    fontFamily: FontFamily?.semiBold || undefined,
+    fontSize: FontSize?.sm || 12,
+    fontFamily: FontFamily?.semiBold,
     fontWeight: '600',
-    color: '#0F172A',
-    marginRight: 10,
+    color: colors.TitleColor,
+    marginRight: 8,
   },
   activeMenuText: {
     flex: 1,
-    fontSize: FontSize?.sm || 14,
-    fontFamily: FontFamily?.bold || undefined,
+    fontSize: FontSize?.sm || 12,
+    fontFamily: FontFamily?.bold,
     fontWeight: '700',
-    color: '#FFFFFF',
-    marginRight: 10,
-  },
-  activePillBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  activeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#FFFFFF',
+    color: colors.white,
+    marginRight: 8,
   },
   bottomCard: {
     flexDirection: 'row',
@@ -503,27 +610,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     marginTop: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.cardColor,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.neutral.border,
   },
   bottomLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   bottomInfoText: {
-    fontSize: 12,
-    fontFamily: FontFamily?.semiBold || undefined,
+    fontSize: 11.5,
+    fontFamily: FontFamily?.semiBold,
     fontWeight: '600',
-    color: '#334155',
+    color: colors.textSecondary,
     marginLeft: 10,
   },
   versionText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
-    color: '#64748B',
-    backgroundColor: '#F1F5F9',
+    color: colors.secondary,
+    backgroundColor: colors.cardColorLight,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,

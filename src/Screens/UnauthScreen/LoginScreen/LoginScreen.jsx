@@ -22,86 +22,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import colors from '../../../themes/colors';
 import { FontFamily, FontSize } from '../../../themes/typography';
 import { loginSuccess } from '../../../redux/slice/userSlice';
-
-const DUMMY_USERS = {
-  9876543210: {
-    otp: '123456',
-    token: 'dummy_token_admin_9876543210',
-    user: {
-      id: 1,
-      phone: '+91 98765 43210',
-      name: 'Admin User',
-      role: 'Admin',
-    },
-  },
-  9876543211: {
-    otp: '123456',
-    token: 'dummy_token_transport_9876543211',
-    user: {
-      id: 2,
-      phone: '+91 98765 43211',
-      name: 'Transport Manager',
-      role: 'TransportManager',
-    },
-  },
-  9876543212: {
-    otp: '123456',
-    token: 'dummy_token_dispatch_9876543212',
-    user: {
-      id: 3,
-      phone: '+91 98765 43212',
-      name: 'Dispatch Manager',
-      role: 'DispatchManager',
-    },
-  },
-  9876543213: {
-    otp: '123456',
-    token: 'dummy_token_gate_9876543213',
-    user: {
-      id: 4,
-      phone: '+91 98765 43213',
-      name: 'Gate Security',
-      role: 'Gate',
-    },
-  },
-  9876543214: {
-    otp: '123456',
-    token: 'dummy_token_driver_9876543214',
-    user: {
-      id: 10,
-      phone: '+91 98765 43214',
-      name: 'Rajesh Kumar',
-      role: 'Driver',
-    },
-  },
-  9876543215: {
-    otp: '123456',
-    token: 'dummy_token_driver_9876543215',
-    user: {
-      id: 11,
-      phone: '+91 98765 43215',
-      name: 'Amit Singh',
-      role: 'Driver',
-    },
-  },
-  9876543216: {
-    otp: '123456',
-    token: 'dummy_token_accounts_9876543216',
-    user: {
-      id: 5,
-      phone: '+91 98765 43216',
-      name: 'Neha Singh',
-      role: 'Accounts',
-    },
-  },
-};
+import {
+  sendLoginOtp,
+  resendLoginOtp,
+  verifyLoginOtp,
+} from '../../../api/auth';
 
 const LoginScreen = ({ navigation }) => {
   const dispatch = useDispatch();
 
-  const [phoneNumber, setPhoneNumber] = useState('98765 43210');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('123456');
+  const [otp, setOtp] = useState('');
+  const [challengeId, setChallengeId] = useState('');
+  const [resendLoading, setResendLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [focusedField, setFocusedField] = useState(null);
@@ -118,10 +52,15 @@ const LoginScreen = ({ navigation }) => {
 
     setLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 900));
-      setOtpSent(true);
-      setOtp('123456');
-      Alert.alert('OTP Sent', 'Demo OTP is 123456');
+      const response = await sendLoginOtp(cleanPhone);
+
+      if (response.success) {
+        setChallengeId(response.challengeId || '');
+        setOtpSent(true);
+        setOtp('');
+      } else {
+        setError(response.message || 'Could not send OTP. Please try again.');
+      }
     } catch (err) {
       setError('Could not send OTP. Please try again.');
     } finally {
@@ -129,42 +68,60 @@ const LoginScreen = ({ navigation }) => {
     }
   };
 
-  const handleVerifyOtp = async () => {
+  const handleResendOtp = async () => {
     setError('');
 
-    if (cleanPhone.length !== 10) {
-      setError('Please enter a valid 10-digit mobile number.');
+    if (!challengeId) {
+      setError('No OTP challenge found. Please request a new OTP.');
       return;
     }
 
-    if (otp.trim().length < 4) {
-      setError('Please enter the OTP.');
+    setResendLoading(true);
+    try {
+      const response = await resendLoginOtp(challengeId);
+
+      if (response.success) {
+        setChallengeId(response.challengeId || challengeId);
+        Alert.alert('OTP Resent', 'A new OTP has been sent to your number.');
+      } else {
+        setError(response.message || 'Could not resend OTP. Please try again.');
+      }
+    } catch (err) {
+      setError('Could not resend OTP. Please try again.');
+    } finally {
+      setResendLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setError('');
+
+    if (!challengeId) {
+      setError('No OTP challenge found. Please request a new OTP.');
+      return;
+    }
+
+    if (otp.trim().length !== 6) {
+      setError('Please enter a valid 6-digit OTP.');
       return;
     }
 
     setLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const response = await verifyLoginOtp(challengeId, otp.trim());
 
-      const matched = DUMMY_USERS[cleanPhone];
-
-      if (matched && otp.trim() === matched.otp) {
-        // Direct login — no role selection screen
-        const userData = matched.user;
-
-        await AsyncStorage.setItem('authToken', matched.token);
-        await AsyncStorage.setItem('userData', JSON.stringify(userData));
+      if (response.success) {
+        await AsyncStorage.setItem('authToken', response.token);
+        await AsyncStorage.setItem('userData', JSON.stringify(response.user));
 
         dispatch(
           loginSuccess({
-            token: matched.token,
-            user: userData,
+            token: response.token,
+            user: response.user,
           }),
         );
-      } else if (!matched) {
-        setError('User not found. Please use valid demo credentials.');
       } else {
-        setError('Invalid OTP. Use demo OTP: 123456');
+        setError(response.message || 'Invalid OTP. Please try again.');
       }
     } catch (err) {
       setError('Something went wrong. Please try again.');
@@ -176,6 +133,8 @@ const LoginScreen = ({ navigation }) => {
   const handleBackPress = () => {
     if (otpSent) {
       setOtpSent(false);
+      setChallengeId('');
+      setOtp('');
       setError('');
       return;
     }
@@ -331,13 +290,32 @@ const LoginScreen = ({ navigation }) => {
                   onChangeText={setOtp}
                   onFocus={() => setFocusedField('otp')}
                   onBlur={() => setFocusedField(null)}
-                  placeholder="Enter OTP (123456)"
+                  placeholder="Enter 6-digit OTP"
                   placeholderTextColor={colors.placeHolderColor}
                   selectionColor={colors.cursorColor}
                   keyboardType="number-pad"
                   maxLength={6}
                   editable={!loading}
                 />
+              </View>
+            )}
+
+            {otpSent && (
+              <View style={styles.resendRow}>
+                {resendLoading ? (
+                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                ) : (
+                  <TouchableOpacity
+                    style={styles.resendText}
+                    onPress={handleResendOtp}
+                    activeOpacity={colors.opacity.medium}
+                  >
+                    <Text style={styles.resendLabel}>
+                      Didn't receive OTP?{' '}
+                      <Text style={styles.resendLink}>Resend OTP</Text>
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
 
@@ -594,6 +572,28 @@ const styles = StyleSheet.create({
   ctaArrow: {
     position: 'absolute',
     right: 4,
+  },
+  resendRow: {
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  resendText: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resendLabel: {
+    fontSize: 13,
+    fontFamily: FontFamily?.medium || undefined,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  resendLink: {
+    fontSize: 13,
+    fontFamily: FontFamily?.semiBold || undefined,
+    fontWeight: '600',
+    color: colors.primary2,
   },
   featuresList: {
     marginTop: 4,

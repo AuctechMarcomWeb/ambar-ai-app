@@ -39,6 +39,86 @@ export const loginWithPassword = async (userId, password) => {
 };
 
 /**
+ * Send login OTP
+ * @param {string} identifier - userId, email or phone number
+ * Returns: { success, challengeId, message }
+ */
+export const sendLoginOtp = async identifier => {
+  try {
+    const response = await authApi.post('/login/otp/send', { identifier });
+    if (response.data.success) {
+      return {
+        success: true,
+        challengeId: response.data.data?.challengeId,
+        message: response.data.message,
+      };
+    }
+    return { success: false, message: response.data.message };
+  } catch (error) {
+    console.error('Send OTP error:', error);
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message || 'Could not send OTP.',
+    };
+  }
+};
+
+/**
+ * Resend login OTP
+ * @param {string} challengeId
+ * Returns: { success, challengeId, message }
+ */
+export const resendLoginOtp = async challengeId => {
+  try {
+    const response = await authApi.post('/login/otp/resend', { challengeId });
+    if (response.data.success) {
+      return {
+        success: true,
+        challengeId: response.data.data?.challengeId,
+        message: response.data.message,
+      };
+    }
+    return { success: false, message: response.data.message };
+  } catch (error) {
+    console.error('Resend OTP error:', error);
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message || 'Could not resend OTP.',
+    };
+  }
+};
+
+/**
+ * Verify login OTP and complete sign-in
+ * @param {string} challengeId
+ * @param {string} otp - 6 digit OTP
+ * @param {string} fcmToken - optional push token
+ * Returns: { success, token, user, message }
+ */
+export const verifyLoginOtp = async (challengeId, otp, fcmToken) => {
+  try {
+    const response = await authApi.post('/login/otp/verify', { challengeId, otp, fcmToken });
+    if (response.data.success && response.data.data) {
+      const token = response.data.data.token;
+      setCachedToken(token);
+      return {
+        success: true,
+        token: token,
+        user: response.data.data.user,
+        message: response.data.message,
+      };
+    }
+    return { success: false, message: response.data.message };
+  } catch (error) {
+    console.error('Verify OTP error:', error);
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message || 'Invalid OTP.',
+    };
+  }
+};
+
+/**
  * Get user profile with permissions
  * Returns: { success, user, permissions, role, message }
  */
