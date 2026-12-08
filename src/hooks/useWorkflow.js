@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { normalizeRole, ROLE_LABEL, visibleFor } from '../utils/workflow';
+import { getPrimaryRole } from '../config/roles';
 
 // Re-render every `ms` so SLA timers stay live.
 export const useNow = (ms = 15000) => {
@@ -16,7 +17,7 @@ export const useNow = (ms = 15000) => {
 const useWorkflow = () => {
   const user = useSelector(s => s.user?.user);
   const wf = useSelector(s => s.workflow);
-  const me = normalizeRole(user?.role);
+  const me = normalizeRole(getPrimaryRole(user));
   const myNotifications = wf.notifications.filter(n => visibleFor(n, me));
   return {
     ...wf,

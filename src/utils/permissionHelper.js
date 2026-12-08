@@ -4,6 +4,7 @@
  */
 
 import { MENU_CONFIG, ROLE_MENUS, getModulesForMenu } from '../config/menuConfig';
+import { ROLE, normalizeRole } from '../config/roles';
 
 /**
  * Get visible menus based on user permissions
@@ -22,9 +23,12 @@ export const getVisibleMenus = (userPermissions, userRole) => {
   console.log('   - Permissions:', userPermissions?.length, 'items');
   console.log('   - Role:', userRole);
   
-  // SuperAdmin with empty permissions = show all menus
-  if (userRole === 'SuperAdmin' && (!userPermissions || userPermissions.length === 0)) {
-    console.log('👑 SuperAdmin with empty permissions - showing ALL menus');
+  // SUPERADMIN with empty permissions = show all menus
+  if (
+    normalizeRole(userRole) === ROLE.SUPERADMIN &&
+    (!userPermissions || userPermissions.length === 0)
+  ) {
+    console.log('👑 SUPERADMIN with empty permissions - showing ALL menus');
     return Object.entries(MENU_CONFIG)
       .map(([menuKey, menuConfig]) => ({
         key: menuKey,
@@ -82,8 +86,9 @@ export const getVisibleMenus = (userPermissions, userRole) => {
  * @returns {Array} Menu items for the role
  */
 export const getMenusByRole = role => {
-  console.log('🎯 Getting menus for role:', role);
-  const menuKeys = ROLE_MENUS[role] || [];
+  const normalizedRole = normalizeRole(role);
+  console.log('🎯 Getting menus for role:', normalizedRole);
+  const menuKeys = ROLE_MENUS[normalizedRole] || [];
   return menuKeys
     .map(key => ({
       key,
@@ -162,5 +167,7 @@ export const getAccessibleModules = userPermissions => {
  * @returns {boolean}
  */
 export const isAdmin = role => {
-  return ['SuperAdmin', 'Admin'].includes(role);
+  return [ROLE.SUPERADMIN, ROLE.ADMIN, ROLE.DIRECTOR, ROLE.HOD].includes(
+    normalizeRole(role),
+  );
 };

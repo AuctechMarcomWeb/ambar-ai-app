@@ -22,7 +22,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
-import { updateProfile, uploadImage } from '../../api/auth';
+import { getProfile, updateUserById, uploadImage } from '../../api/auth';
 import { setUser } from '../../redux/slice/userSlice';
 import { navigateTo } from '../../navigation/navigationRef';
 
@@ -174,9 +174,19 @@ const EditProfileScreen = ({ route, navigation }) => {
       let serverUser = null;
       if (isRealAccount) {
         try {
-          const result = await updateProfile(payload);
+          // Backend: PATCH /users/:id (user.id = UUID)
+          const result = await updateUserById(user.id, payload);
           if (result?.success && result?.user) {
             serverUser = result.user;
+            // Update ke baad profile API ek baar aur call — fresh data Redux me
+            try {
+              const refreshed = await getProfile();
+              if (refreshed?.success && refreshed.user) {
+                serverUser = refreshed.user;
+              }
+            } catch (refreshError) {
+              console.warn('Profile refresh skipped:', refreshError?.message);
+            }
           }
         } catch (apiError) {
           console.warn('Profile sync skipped:', apiError?.message);

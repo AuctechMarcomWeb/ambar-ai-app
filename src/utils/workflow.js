@@ -4,51 +4,54 @@
 // =============================================
 import { Alert, Platform, ToastAndroid } from 'react-native';
 import Colors from '../themes/colors';
+import {
+  ROLE as ENUM_ROLE,
+  ROLE_LABELS,
+  normalizeRole as normalizeEnumRole,
+} from '../config/roles';
 
 // ---------- Roles ----------
+// Values are the backend enum values. TM/DM/UM/AC/DRIVER are only
+// short aliases used by the existing workflow screens.
 export const ROLE = {
-  ADMIN: 'Admin',
-  TM: 'TransportManager',
-  DM: 'DispatchManager',
-  UM: 'UnloadingManager',
-  AC: 'Accounts',
-  GATE: 'Gate',
-  DRIVER: 'Driver',
+  ...ENUM_ROLE,
+  TM: ENUM_ROLE.TRANSPORT_MANAGER,
+  DM: ENUM_ROLE.DISPATCH,
+  UM: ENUM_ROLE.LOADING,
+  AC: ENUM_ROLE.EMPLOYEE,
+  DRIVER: ENUM_ROLE.DRIVER_TRANSPORTER,
 };
 
 export const ROLE_LABEL = {
-  [ROLE.ADMIN]: 'Director / Admin',
-  [ROLE.TM]: 'Transport Manager',
-  [ROLE.DM]: 'Dispatch Manager',
-  [ROLE.UM]: 'Unloading Manager',
-  [ROLE.AC]: 'Accounts',
-  [ROLE.GATE]: 'Gate Security',
-  [ROLE.DRIVER]: 'In-house Driver',
+  ...ROLE_LABELS,
+  [ROLE.AC]: 'Employee / Accounts',
 };
 
-// Backend role strings vary ("GateSecurityStaff", "Transport Manager"...) – map them all.
-export const normalizeRole = role => {
-  const s = String(role || '')
-    .toLowerCase()
-    .replace(/[^a-z]/g, '');
-  if (s.includes('transport')) return ROLE.TM;
-  if (s.includes('dispatch')) return ROLE.DM;
-  if (s.includes('unload')) return ROLE.UM;
-  if (s.includes('account')) return ROLE.AC;
-  if (s.includes('gate') || s.includes('security')) return ROLE.GATE;
-  if (s.includes('driver')) return ROLE.DRIVER;
-  return ROLE.ADMIN;
-};
+// Backend bhej sakta hai "SUPERADMIN", "GateSecurityStaff", "Transport Manager" ...
+// Sabko canonical enum value me map karo.
+export const normalizeRole = role => normalizeEnumRole(role);
+
+// Admin-level roles (dashboard / full workflow access)
+export const ELEVATED_ROLES = [
+  ROLE.SUPERADMIN,
+  ROLE.ADMIN,
+  ROLE.DIRECTOR,
+  ROLE.HOD,
+];
+export const isElevated = role => ELEVATED_ROLES.includes(normalizeRole(role));
 
 // Dashboard route for each role
 export const HOME_ROUTE = {
+  [ROLE.SUPERADMIN]: 'Dashboard',
   [ROLE.ADMIN]: 'Dashboard',
-  [ROLE.TM]: 'TransportManagerDashboard',
-  [ROLE.DM]: 'DispatchManagerDashboard',
-  [ROLE.UM]: 'VehicleWorkflow',
-  [ROLE.AC]: 'AccountsDashboard',
+  [ROLE.DIRECTOR]: 'Dashboard',
+  [ROLE.HOD]: 'Dashboard',
+  [ROLE.TRANSPORT_MANAGER]: 'TransportManagerDashboard',
+  [ROLE.DISPATCH]: 'DispatchManagerDashboard',
+  [ROLE.LOADING]: 'VehicleWorkflow',
+  [ROLE.EMPLOYEE]: 'Dashboard',
   [ROLE.GATE]: 'GateDashboard',
-  [ROLE.DRIVER]: 'DriverDashboard',
+  [ROLE.DRIVER_TRANSPORTER]: 'DriverDashboard',
 };
 
 // ---------- Flows ----------
@@ -167,7 +170,7 @@ export const slaOf = v => flowOf(v).sla[v.st];
 export const actionOf = v => flowOf(v).actions[v.st];
 export const isOpen = v => v.st < flowOf(v).stages.length - 1;
 export const canAct = (v, me) =>
-  isOpen(v) && (me === ROLE.ADMIN || ownerOf(v) === me);
+  isOpen(v) && (isElevated(me) || ownerOf(v) === me);
 
 // ---------- Time helpers ----------
 export const minsSince = (ts, now = Date.now()) =>
@@ -186,8 +189,9 @@ export const isLate = (v, now) => isOpen(v) && minsSince(v.ts, now) > slaOf(v);
 export const turnaround = v =>
   (v.history[v.history.length - 1][1] - v.history[0][1]) / 60000;
 
-// Notification visible to role? (no role = everyone)
-export const visibleFor = (n, me) => !n.role || n.role === me;
+// Notification visible to role? (no role = everyone, admin-level = everything)
+export const visibleFor = (n, me) =>
+  !n.role || n.role === me || isElevated(me);
 
 // ---------- Toast ----------
 export const toast = msg => {

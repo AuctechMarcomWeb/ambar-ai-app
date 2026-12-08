@@ -13,6 +13,7 @@ import { useSelector } from 'react-redux';
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
 import { ROLE, normalizeRole } from '../../utils/workflow';
+import { getPrimaryRole } from '../../config/roles';
 
 const TAB = {
   Dashboard: {
@@ -101,14 +102,19 @@ const TAB = {
   },
 };
 
+const ADMIN_TABS = [
+  'Dashboard',
+  'VehicleWorkflow',
+  'GateDashboard',
+  'LiveTrips',
+  'More',
+];
+
 const ROLE_TABS = {
-  [ROLE.ADMIN]: [
-    'Dashboard',
-    'VehicleWorkflow',
-    'GateDashboard',
-    'LiveTrips',
-    'More',
-  ],
+  [ROLE.SUPERADMIN]: ADMIN_TABS,
+  [ROLE.ADMIN]: ADMIN_TABS,
+  [ROLE.DIRECTOR]: ADMIN_TABS,
+  [ROLE.HOD]: ADMIN_TABS,
   [ROLE.TM]: [
     'TransportManagerDashboard',
     'VehicleWorkflow',
@@ -119,6 +125,7 @@ const ROLE_TABS = {
   [ROLE.DM]: ['DispatchManagerDashboard', 'VehicleWorkflow', 'Reports', 'More'],
   [ROLE.UM]: ['VehicleWorkflow', 'Reports', 'More'],
   [ROLE.AC]: ['AccountsDashboard', 'BillingInvoice', 'Reports', 'More'],
+  [ROLE.EMPLOYEE]: ['Dashboard', 'Reports', 'More'],
   [ROLE.GATE]: [
     'GateDashboard',
     'VehicleEntry',
@@ -131,7 +138,9 @@ const ROLE_TABS = {
 
 const BottomNav = ({ active: activeProp }) => {
   const navigation = useNavigation();
-  const role = useSelector(s => normalizeRole(s.user?.user?.role));
+  const role = useSelector(s =>
+    normalizeRole(getPrimaryRole(s.user?.user || s.user?.profile)),
+  );
   const navState = navigation.getState?.();
   const current = navState?.routes?.[navState?.index]?.name;
   const activeTab = activeProp || current || 'Dashboard';

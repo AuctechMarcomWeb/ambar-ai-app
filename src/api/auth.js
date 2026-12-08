@@ -1,8 +1,12 @@
 import axios from 'axios';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAxiosInstance, setCachedToken } from './apiConfig';
+import { getPrimaryRole } from '../config/roles';
+import { getMenuForRole } from '../config/menuConfig';
 
 const authApi = createAxiosInstance('auth');
+const userApi = createAxiosInstance('users');
 
 /**
  * Login with userId and password
@@ -16,7 +20,8 @@ export const loginWithPassword = async (userId, password) => {
     });
 
     if (response.data.success && response.data.data) {
-      const token = response.data.data.authToken;
+      const data = response.data.data;
+      const token = data.authToken || data.token;
 
       // Cache token for subsequent requests
       setCachedToken(token);
@@ -24,7 +29,9 @@ export const loginWithPassword = async (userId, password) => {
       return {
         success: true,
         token: token,
-        user: response.data.data,
+        user: data.user || data,
+        role: data.user ? getPrimaryRole(data.user) : getPrimaryRole(data),
+        permissions: (data.user || data).permissions || [],
         message: response.data.message,
       };
     }
@@ -99,12 +106,16 @@ export const verifyLoginOtp = async (challengeId, otp, fcmToken) => {
   try {
     const response = await authApi.post('/login/otp/verify', { challengeId, otp, fcmToken });
     if (response.data.success && response.data.data) {
-      const token = response.data.data.token;
+      const data = response.data.data;
+      const userData = data.user || data;
+      const token = data.token || data.authToken;
       setCachedToken(token);
       return {
         success: true,
         token: token,
-        user: response.data.data.user,
+        user: userData,
+        role: getPrimaryRole(userData),
+        permissions: userData.permissions || [],
         message: response.data.message,
       };
     }
@@ -127,21 +138,28 @@ export const getProfile = async () => {
     // authApi will automatically use cached token from interceptor
     const response = await authApi.get('/profile');
 
-    if (response.data.success && response.data.data?.user) {
-      const userData = response.data.data.user;
+    // Backend /profile -> data = user object (kabhi-kabhi { user } bhi)
+    const payload = response.data.data;
+    const userData = payload?.user || payload;
+
+    if (response.data.success && userData) {
       const permissions = userData.permissions || [];
+      const role = getPrimaryRole(userData);
 
       console.log('✅ Profile API Response:');
       console.log('   - User:', userData.name);
-      console.log('   - Role:', userData.role);
+      console.log('   - Roles:', userData.roles);
+      console.log('   - Primary Role:', role);
       console.log('   - Total Permissions:', permissions.length);
-      console.log('   - Permissions:', permissions);
 
       return {
         success: true,
         user: userData,
         permissions: permissions,
-        role: userData.role,
+        role,
+        roles: userData.roles || [role].filter(Boolean),
+        // Role ke hisaab se menu access (backend permissions nahi bhejta)
+        menus: getMenuForRole(role),
         message: response.data.message,
       };
     }
@@ -182,51 +200,71 @@ export const logout = async () => {
   }
 };
 
+// Backend PATCH /users/:id sirf ye fields leta hai (updateUserSchema).
+// Baaki fields (avatar etc.) yahin hata do, warna validation fail hoga.
+const EDITABLE_FIELDS = ['name', 'phone', 'email', 'gender', 'roles', 'status'];
+const sanitizeUserPayload = data => {
+  const payload = {};
+  EDITABLE_FIELDS.forEach(key => {
+    if (data?.[key] !== undefined) payload[key] = data[key];
+  });
+  if (payload.phone) {
+    payload.phone = String(payload.phone).replace(/[^\d+]/g, '');
+  }
+  if (payload.email) payload.email = String(payload.email).trim().toLowerCase();
+  if (payload.name) payload.name = String(payload.name).trim();
+  return payload;
+};
+
 /**
- * Update profile
+ * Update user — backend: PATCH /api/v1/users/:id (UUID)
+ * @param {string} id - User UUID (user.id)
+ * @param {object} userData - { name, phone, email, gender, roles, status }
  * Returns: { success, user, message }
  */
-export const updateProfile = async userData => {
+export const updateUserById = async (id, userData) => {
   try {
-    const response = await authApi.put('/profile', userData);
+    const targetId = id || userData?.id;
+    if (!targetId) {
+      return { success: false, message: 'User id missing hai — pehle login/profile load karo.' };
+    }
+    const response = await userApi.patch(
+      `/${targetId}`,
+      sanitizeUserPayload(userData),
+    );
 
     if (response.data.success) {
       return {
         success: true,
         user: response.data.data,
+        role: getPrimaryRole(response.data.data),
         message: response.data.message,
       };
     }
     return { success: false, message: response.data.message };
   } catch (error) {
-    console.error('Update profile error:', error);
+    console.error('Update user error:', error.response?.data || error.message);
     return {
       success: false,
-      message: error.response?.data?.message || error.message,
+      message: error.response?.data?.message || error.message || 'Update failed',
     };
   }
 };
 
 /**
- * Update user by ID (Full Profile Update)
- * @param {string} userId - User ID
- * @param {object} userData - Updated user data
+ * Update own profile — stored user ka UUID nikaal ke PATCH /users/:id call karta hai.
  * Returns: { success, user, message }
  */
-export const updateUserById = async (userId, userData) => {
+export const updateProfile = async userData => {
   try {
-    const response = await authApi.patch(`/update/${userId}`, userData);
-
-    if (response.data.success) {
-      return {
-        success: true,
-        user: response.data.data || response.data.result,
-        message: response.data.message,
-      };
+    let userId = userData?.id;
+    if (!userId) {
+      const saved = await AsyncStorage.getItem('userData');
+      userId = saved ? JSON.parse(saved)?.id : null;
     }
-    return { success: false, message: response.data.message };
+    return await updateUserById(userId, userData);
   } catch (error) {
-    console.error('Update user error:', error);
+    console.error('Update profile error:', error);
     return {
       success: false,
       message: error.response?.data?.message || error.message,
@@ -319,7 +357,10 @@ export const uploadImage = async file => {
 
     // Create a special instance for upload
     const uploadInstance = axios.create({
-      baseURL: 'http://192.168.1.12:9004/api',
+      baseURL:
+        Platform.OS === 'android'
+          ? 'http://10.0.2.2:9001/api/v1'
+          : 'http://192.168.1.6:9001/api/v1',
       timeout: 30000,
     });
 

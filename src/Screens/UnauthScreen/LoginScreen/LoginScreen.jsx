@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,42 +7,65 @@ import {
   ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   StyleSheet,
   StatusBar,
-  Alert,
 } from 'react-native';
-import { useDispatch } from 'react-redux';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, { Path, Polygon, Rect } from 'react-native-svg';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path, Polygon } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import colors from '../../../themes/colors';
-import { FontFamily, FontSize } from '../../../themes/typography';
-import { loginSuccess } from '../../../redux/slice/userSlice';
-import {
-  sendLoginOtp,
-  resendLoginOtp,
-  verifyLoginOtp,
-} from '../../../api/auth';
+import { FontFamily } from '../../../themes/typography';
+import { sendLoginOtp } from '../../../api/auth';
+
+const formatIndianPhone = digits => {
+  const limited = digits.slice(0, 10);
+  if (limited.length <= 5) return limited;
+  return `${limited.slice(0, 5)} ${limited.slice(5)}`;
+};
+
+const BrandLogo = () => (
+  <Svg width={46} height={38} viewBox="0 0 120 96">
+    <Path
+      d="M58 8 L22 82 L38 82 L61 35 L75 60 L90 52 L66 8 Z"
+      fill={colors.primary2}
+    />
+    <Path
+      d="M18 84 C38 60, 68 47, 100 52 L94 65 C68 61, 43 70, 25 86 Z"
+      fill={colors.accent}
+    />
+    <Polygon points="75,66 96,63 102,76 81,76" fill={colors.gold} />
+  </Svg>
+);
 
 const LoginScreen = ({ navigation }) => {
-  const dispatch = useDispatch();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef(null);
 
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [challengeId, setChallengeId] = useState('');
-  const [resendLoading, setResendLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [focusedField, setFocusedField] = useState(null);
-
   const cleanPhone = phoneNumber.replace(/\D/g, '');
+  const showBack = Boolean(navigation?.canGoBack?.());
+
+  // Keyboard khulne par button visible rahe
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => sub.remove();
+  }, []);
+
+  const handlePhoneChange = text => {
+    setPhoneNumber(formatIndianPhone(text.replace(/\D/g, '')));
+    if (error) setError('');
+  };
 
   const handleSendOtp = async () => {
+    if (loading) return;
     setError('');
 
     if (cleanPhone.length !== 10) {
@@ -55,9 +78,10 @@ const LoginScreen = ({ navigation }) => {
       const response = await sendLoginOtp(cleanPhone);
 
       if (response.success) {
-        setChallengeId(response.challengeId || '');
-        setOtpSent(true);
-        setOtp('');
+        navigation.navigate('OtpScreen', {
+          phoneNumber,
+          challengeId: response.challengeId || '',
+        });
       } else {
         setError(response.message || 'Could not send OTP. Please try again.');
       }
@@ -68,143 +92,64 @@ const LoginScreen = ({ navigation }) => {
     }
   };
 
-  const handleResendOtp = async () => {
-    setError('');
-
-    if (!challengeId) {
-      setError('No OTP challenge found. Please request a new OTP.');
-      return;
-    }
-
-    setResendLoading(true);
-    try {
-      const response = await resendLoginOtp(challengeId);
-
-      if (response.success) {
-        setChallengeId(response.challengeId || challengeId);
-        Alert.alert('OTP Resent', 'A new OTP has been sent to your number.');
-      } else {
-        setError(response.message || 'Could not resend OTP. Please try again.');
-      }
-    } catch (err) {
-      setError('Could not resend OTP. Please try again.');
-    } finally {
-      setResendLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    setError('');
-
-    if (!challengeId) {
-      setError('No OTP challenge found. Please request a new OTP.');
-      return;
-    }
-
-    if (otp.trim().length !== 6) {
-      setError('Please enter a valid 6-digit OTP.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const response = await verifyLoginOtp(challengeId, otp.trim());
-
-      if (response.success) {
-        await AsyncStorage.setItem('authToken', response.token);
-        await AsyncStorage.setItem('userData', JSON.stringify(response.user));
-
-        dispatch(
-          loginSuccess({
-            token: response.token,
-            user: response.user,
-          }),
-        );
-      } else {
-        setError(response.message || 'Invalid OTP. Please try again.');
-      }
-    } catch (err) {
-      setError('Something went wrong. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleBackPress = () => {
-    if (otpSent) {
-      setOtpSent(false);
-      setChallengeId('');
-      setOtp('');
-      setError('');
-      return;
-    }
-    if (navigation?.canGoBack?.() && navigation.canGoBack()) {
-      navigation.goBack();
-    }
-  };
-
   return (
     <View style={styles.container}>
-      <StatusBar backgroundColor={colors.white} barStyle="dark-content" />
-
-      <LinearGradient
-        colors={['rgba(245, 184, 0, 0.22)', 'rgba(255, 255, 255, 0)']}
-        start={{ x: 1, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={styles.topRightGlow}
-        pointerEvents="none"
+      <StatusBar
+        translucent
+        backgroundColor="transparent"
+        barStyle="light-content"
       />
 
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView
+          ref={scrollRef}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.scrollContent}
         >
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.scrollContent}
+          {/* Header */}
+          <LinearGradient
+            colors={colors.gradients.purple}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.header, { paddingTop: insets.top + 12 }]}
           >
+            <View style={styles.circleLarge} />
+            <View style={styles.circleSmall} />
+
             <View style={styles.topBar}>
-              <TouchableOpacity
-                style={styles.backBtn}
-                onPress={handleBackPress}
-                activeOpacity={colors.opacity.medium}
-                accessibilityLabel="Go back"
-              >
-                <MaterialCommunityIcons
-                  name="arrow-left"
-                  size={24}
-                  color={colors.SecondTitleColor}
-                />
-              </TouchableOpacity>
+              {showBack && (
+                <TouchableOpacity
+                  style={styles.backBtn}
+                  onPress={() => navigation.goBack()}
+                  disabled={loading}
+                  accessibilityLabel="Go back"
+                >
+                  <MaterialCommunityIcons
+                    name="arrow-left"
+                    size={22}
+                    color={colors.white}
+                  />
+                </TouchableOpacity>
+              )}
             </View>
 
-            <View style={styles.brandSection}>
-              <Svg width={78} height={64} viewBox="0 0 120 96">
-                <Path
-                  d="M58 8 L22 82 L38 82 L61 35 L75 60 L90 52 L66 8 Z"
-                  fill={colors.primary2}
-                />
-                <Path
-                  d="M18 84 C38 60, 68 47, 100 52 L94 65 C68 61, 43 70, 25 86 Z"
-                  fill={colors.accent}
-                />
-                <Polygon points="75,66 96,63 102,76 81,76" fill={colors.gold} />
-              </Svg>
-
-              <View style={styles.brandTextRow}>
-                <Text style={styles.amberText}>Amber </Text>
-                <Text style={styles.aiText}>AI</Text>
-              </View>
+            <View style={styles.logoBadge}>
+              <BrandLogo />
             </View>
+            <Text style={styles.brandName}>Amber AI</Text>
+            <Text style={styles.brandTagline}>
+              Business operations, in one workspace
+            </Text>
+          </LinearGradient>
 
-            <View style={styles.headingSection}>
-              <Text style={styles.signInTitle}>Sign In</Text>
-              <Text style={styles.signInSubtitle}>
-                Enter your mobile number to receive an OTP and access your account.
-              </Text>
-            </View>
+          {/* Form */}
+          <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
+            <Text style={styles.title}>Welcome back</Text>
+            <Text style={styles.subtitle}>
+              Sign in with your registered mobile number to continue.
+            </Text>
 
             {error ? (
               <View style={styles.errorBox}>
@@ -217,406 +162,245 @@ const LoginScreen = ({ navigation }) => {
               </View>
             ) : null}
 
-            <View
-              style={[
-                styles.phoneInputCard,
-                focusedField === 'phone' && styles.inputFocused,
-              ]}
-            >
-              <View style={styles.countryCodeBox}>
-                <Svg width={24} height={16} viewBox="0 0 24 16">
-                  <Rect x="0" y="0" width="24" height="5.33" fill="#FF9933" />
-                  <Rect
-                    x="0"
-                    y="5.33"
-                    width="24"
-                    height="5.33"
-                    fill={colors.white}
-                  />
-                  <Rect
-                    x="0"
-                    y="10.66"
-                    width="24"
-                    height="5.34"
-                    fill="#138808"
-                  />
-                  <Rect
-                    x="0"
-                    y="0"
-                    width="24"
-                    height="16"
-                    rx="2"
-                    fill="none"
-                    stroke={colors.inputBorder}
-                    strokeWidth="1"
-                  />
-                </Svg>
-                <Text style={styles.dialCode}>+91</Text>
-              </View>
-
-              <TextInput
-                style={styles.phoneInput}
-                value={phoneNumber}
-                onChangeText={text => {
-                  setPhoneNumber(text);
-                  if (otpSent) setOtpSent(false);
-                }}
-                onFocus={() => setFocusedField('phone')}
-                onBlur={() => setFocusedField(null)}
-                placeholder="98765 43210"
-                placeholderTextColor={colors.placeHolderColor}
-                selectionColor={colors.cursorColor}
-                keyboardType="phone-pad"
-                maxLength={12}
-                editable={!loading}
-              />
-            </View>
-
-            {otpSent && (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Mobile Number</Text>
+              {/* Focus par elevation/shadow nahi: Android keyboard band ho jata hai */}
               <View
                 style={[
-                  styles.otpCard,
-                  focusedField === 'otp' && styles.inputFocused,
+                  styles.phoneBox,
+                  focusedField === 'phone' && styles.boxFocused,
                 ]}
               >
-                <MaterialCommunityIcons
-                  name="message-lock-outline"
-                  size={20}
-                  color={colors.accent}
-                />
+                <Text style={styles.dialCode}>+91</Text>
+                <View style={styles.divider} />
                 <TextInput
-                  style={styles.otpInput}
-                  value={otp}
-                  onChangeText={setOtp}
-                  onFocus={() => setFocusedField('otp')}
+                  style={styles.phoneInput}
+                  value={phoneNumber}
+                  onChangeText={handlePhoneChange}
+                  onFocus={() => setFocusedField('phone')}
                   onBlur={() => setFocusedField(null)}
-                  placeholder="Enter 6-digit OTP"
+                  placeholder="98765 43210"
                   placeholderTextColor={colors.placeHolderColor}
                   selectionColor={colors.cursorColor}
                   keyboardType="number-pad"
-                  maxLength={6}
-                  editable={!loading}
+                  maxLength={11}
+                  returnKeyType="done"
+                  onSubmitEditing={handleSendOtp}
                 />
-              </View>
-            )}
-
-            {otpSent && (
-              <View style={styles.resendRow}>
-                {resendLoading ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : (
-                  <TouchableOpacity
-                    style={styles.resendText}
-                    onPress={handleResendOtp}
-                    activeOpacity={colors.opacity.medium}
-                  >
-                    <Text style={styles.resendLabel}>
-                      Didn't receive OTP?{' '}
-                      <Text style={styles.resendLink}>Resend OTP</Text>
-                    </Text>
-                  </TouchableOpacity>
+                {cleanPhone.length === 10 && (
+                  <MaterialCommunityIcons
+                    name="check-circle"
+                    size={20}
+                    color="#16A34A"
+                  />
                 )}
               </View>
-            )}
+            </View>
 
             <TouchableOpacity
-              onPress={otpSent ? handleVerifyOtp : handleSendOtp}
-              style={[
-                styles.ctaWrapper,
-                loading && { opacity: colors.opacity.medium },
-              ]}
+              onPress={handleSendOtp}
+              disabled={loading}
+              activeOpacity={0.88}
+              style={[styles.cta, loading && styles.ctaBusy]}
             >
               <LinearGradient
                 colors={colors.gradients.purple}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                style={styles.ctaButton}
+                style={styles.ctaGradient}
               >
                 {loading ? (
                   <ActivityIndicator size="small" color={colors.textInverse} />
                 ) : (
-                  <View style={styles.ctaInner}>
-                    <Text style={styles.ctaText}>
-                      {otpSent ? 'Verify & Sign In' : 'Send OTP'}
-                    </Text>
-                    <MaterialCommunityIcons
-                      name="arrow-right"
-                      size={22}
-                      color={colors.textInverse}
-                      style={styles.ctaArrow}
-                    />
-                  </View>
+                  <Text style={styles.ctaText}>Continue</Text>
                 )}
               </LinearGradient>
             </TouchableOpacity>
 
-            <View style={styles.featuresList}>
-              <View style={styles.featureRow}>
-                <View style={styles.featureIconCircle}>
-                  <MaterialCommunityIcons
-                    name="shield-check-outline"
-                    size={20}
-                    color={colors.labelColor}
-                  />
-                </View>
-                <Text style={styles.featureLabel}>
-                  Secure & OTP Based Login
-                </Text>
-              </View>
-
-              <View style={styles.featureRow}>
-                <View style={styles.featureIconCircle}>
-                  <MaterialCommunityIcons
-                    name="account-group-outline"
-                    size={20}
-                    color={colors.labelColor}
-                  />
-                </View>
-                <Text style={styles.featureLabel}>Role Based Access</Text>
-              </View>
-
-              <View style={styles.featureRow}>
-                <View style={styles.featureIconCircle}>
-                  <MaterialCommunityIcons
-                    name="domain"
-                    size={20}
-                    color={colors.labelColor}
-                  />
-                </View>
-                <Text style={styles.featureLabel}>
-                  Company Controlled Access
-                </Text>
-              </View>
+            <View style={styles.secureRow}>
+              <MaterialCommunityIcons
+                name="lock-outline"
+                size={14}
+                color={colors.textSecondary}
+              />
+              <Text style={styles.secureText}>
+                Authorised company users only
+              </Text>
             </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.white,
-  },
-  flex: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  topRightGlow: {
-    position: 'absolute',
-    top: -30,
-    right: -30,
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 22,
-    paddingBottom: 28,
-  },
-  topBar: {
-    paddingTop: 8,
-    marginBottom: 8,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  brandSection: {
+  container: { flex: 1, backgroundColor: colors.white },
+  flex: { flex: 1 },
+  scrollContent: { flexGrow: 1 },
+
+  header: {
     alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: 56,
+    overflow: 'hidden',
+  },
+  circleLarge: {
+    position: 'absolute',
+    top: -70,
+    right: -60,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  circleSmall: {
+    position: 'absolute',
+    bottom: -40,
+    left: -40,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  topBar: { alignSelf: 'stretch', height: 40 },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoBadge: {
+    width: 76,
+    height: 76,
+    borderRadius: 22,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandName: {
+    marginTop: 14,
+    fontSize: 28,
+    fontFamily: FontFamily?.bold,
+    fontWeight: '700',
+    color: colors.white,
+  },
+  brandTagline: {
     marginTop: 4,
-    marginBottom: 24,
+    fontSize: 13.5,
+    fontFamily: FontFamily?.regular,
+    color: 'rgba(255,255,255,0.85)',
   },
-  brandTextRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginTop: 6,
+
+  sheet: {
+    flexGrow: 1,
+    marginTop: -28,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 30,
   },
-  amberText: {
-    fontSize: 34,
-    fontFamily: FontFamily?.bold || undefined,
-    fontWeight: '700',
-    color: colors.primary2,
-    letterSpacing: -0.6,
-  },
-  aiText: {
-    fontSize: 34,
-    fontFamily: FontFamily?.bold || undefined,
-    fontWeight: '700',
-    color: colors.accent,
-    letterSpacing: -0.6,
-  },
-  headingSection: {
-    marginBottom: 20,
-  },
-  signInTitle: {
-    fontSize: 30,
-    fontFamily: FontFamily?.bold || undefined,
+  title: {
+    fontSize: 24,
+    fontFamily: FontFamily?.bold,
     fontWeight: '700',
     color: colors.TitleColor,
-    marginBottom: 8,
   },
-  signInSubtitle: {
-    fontSize: FontSize?.sm || 15,
-    fontFamily: FontFamily?.regular || undefined,
+  subtitle: {
+    marginTop: 6,
+    marginBottom: 22,
+    fontSize: 14,
+    lineHeight: 21,
+    fontFamily: FontFamily?.regular,
     color: colors.textSecondary,
-    lineHeight: 22,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.requiredColor,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 14,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
   },
   errorText: {
     flex: 1,
     marginLeft: 8,
     fontSize: 13,
+    fontFamily: FontFamily?.medium,
     color: colors.requiredColor,
   },
-  phoneInputCard: {
+
+  fieldGroup: { marginBottom: 22 },
+  fieldLabel: {
+    marginBottom: 8,
+    fontSize: 13,
+    fontFamily: FontFamily?.semiBold,
+    fontWeight: '600',
+    color: colors.SecondTitleColor,
+  },
+  phoneBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.inputBg,
+    height: 56,
+    paddingHorizontal: 16,
     borderWidth: 1.5,
     borderColor: colors.inputBorder,
     borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 56,
-    marginBottom: 18,
+    backgroundColor: colors.inputBg,
   },
-  inputFocused: {
+  boxFocused: {
     borderColor: colors.inputBorderFocus,
-  },
-  countryCodeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 12,
-    borderRightWidth: 1,
-    borderRightColor: colors.neutral.border,
+    backgroundColor: colors.white,
   },
   dialCode: {
-    marginLeft: 8,
-    fontSize: 17,
-    fontFamily: FontFamily?.semiBold || undefined,
+    fontSize: 16,
+    fontFamily: FontFamily?.semiBold,
     fontWeight: '600',
     color: colors.textPrimary,
+  },
+  divider: {
+    width: 1,
+    height: 24,
+    marginHorizontal: 12,
+    backgroundColor: colors.inputBorder,
   },
   phoneInput: {
     flex: 1,
-    marginLeft: 12,
-    fontSize: 18,
-    fontFamily: FontFamily?.semiBold || undefined,
-    fontWeight: '600',
+    height: '100%',
+    padding: 0,
+    fontSize: 17,
+    fontFamily: FontFamily?.semiBold,
     color: colors.textPrimary,
-    letterSpacing: 0.5,
-    paddingVertical: 0,
+    letterSpacing: 0.6,
   },
-  otpCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.cardColorLight,
-    borderWidth: 1.2,
-    borderColor: colors.inputBorder,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 52,
-    marginBottom: 18,
-  },
-  otpInput: {
-    flex: 1,
-    marginLeft: 10,
-    fontSize: 16,
-    fontFamily: FontFamily?.semiBold || undefined,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    letterSpacing: 3,
-    paddingVertical: 0,
-  },
-  ctaWrapper: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    marginBottom: 28,
-  },
-  ctaButton: {
+
+  cta: { borderRadius: 14, overflow: 'hidden' },
+  ctaBusy: { opacity: 0.7 },
+  ctaGradient: {
     height: 56,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  ctaInner: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '100%',
-    position: 'relative',
   },
   ctaText: {
-    fontSize: 18,
-    fontFamily: FontFamily?.semiBold || undefined,
+    fontSize: 16,
+    fontFamily: FontFamily?.semiBold,
     fontWeight: '600',
     color: colors.textInverse,
   },
-  ctaArrow: {
-    position: 'absolute',
-    right: 4,
-  },
-  resendRow: {
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  resendText: {
+  secureRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 18,
   },
-  resendLabel: {
-    fontSize: 13,
-    fontFamily: FontFamily?.medium || undefined,
-    fontWeight: '500',
+  secureText: {
+    marginLeft: 6,
+    fontSize: 12,
+    fontFamily: FontFamily?.regular,
     color: colors.textSecondary,
-  },
-  resendLink: {
-    fontSize: 13,
-    fontFamily: FontFamily?.semiBold || undefined,
-    fontWeight: '600',
-    color: colors.primary2,
-  },
-  featuresList: {
-    marginTop: 4,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  featureIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.backgroundSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  featureLabel: {
-    fontSize: 15,
-    fontFamily: FontFamily?.medium || undefined,
-    fontWeight: '500',
-    color: colors.SecondTitleColor,
   },
 });
 

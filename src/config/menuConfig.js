@@ -1,17 +1,4 @@
-/**
- * AMBER AI - Mobile App Menu Configuration
- * Integrated Operations, Monitoring, Alerts & AI Response System
- *
- * Modules:
- * M1 - Administration, Users & Security
- * M2 - Transport & Vehicle Operations
- * M3 - Work Allocation & Performance
- * M4 - Compliance, Licences & Expiry
- * M5 - Monitoring, Alerts & Escalation
- * M6 - Maintenance & Purchase
- * M7 - Material Outward, Repair & Rework
- * M8 - AI Assistant, Dashboard & Reports
- */
+import { ROLE, normalizeRole } from './roles';
 
 // ----------------------------------------------------
 // 1. MENU CONFIGURATION
@@ -402,7 +389,7 @@ export const MENU_CONFIG = {
         module: 'director_ai_assistant',
         icon: 'robot',
         screenName: 'DirectorAIScreen',
-        allowedRoles: ['Director', 'SuperAdmin'],
+        allowedRoles: [ROLE.DIRECTOR, ROLE.SUPERADMIN],
       },
     ],
   },
@@ -479,8 +466,9 @@ export const BOTTOM_NAVIGATION = [
 // 3. ROLE TO MENU MAPPING
 // ----------------------------------------------------
 
+// Keys are the backend enum Role values (see config/roles.js)
 export const ROLE_MENUS = {
-  SuperAdmin: [
+  [ROLE.SUPERADMIN]: [
     'Dashboard',
     'Administration',
     'Transport',
@@ -493,7 +481,7 @@ export const ROLE_MENUS = {
     'SystemSettings',
   ],
 
-  Admin: [
+  [ROLE.ADMIN]: [
     'Dashboard',
     'Administration',
     'Transport',
@@ -505,7 +493,7 @@ export const ROLE_MENUS = {
     'ReportsAI',
   ],
 
-  Director: [
+  [ROLE.DIRECTOR]: [
     'Dashboard',
     'Transport',
     'WorkManagement',
@@ -516,7 +504,7 @@ export const ROLE_MENUS = {
     'ReportsAI',
   ],
 
-  HOD: [
+  [ROLE.HOD]: [
     'Dashboard',
     'WorkManagement',
     'Transport',
@@ -527,16 +515,7 @@ export const ROLE_MENUS = {
     'ReportsAI',
   ],
 
-  ReportingSenior: [
-    'Dashboard',
-    'WorkManagement',
-    'Transport',
-    'Compliance',
-    'Monitoring',
-    'MaintenancePurchase',
-  ],
-
-  TransportManager: [
+  [ROLE.TRANSPORT_MANAGER]: [
     'Dashboard',
     'Transport',
     'WorkManagement',
@@ -545,56 +524,24 @@ export const ROLE_MENUS = {
     'ReportsAI',
   ],
 
-  DispatchPersonnel: ['Dashboard', 'Transport', 'WorkManagement', 'Monitoring'],
+  [ROLE.DISPATCH]: ['Dashboard', 'Transport', 'WorkManagement', 'Monitoring'],
 
-  GateSecurityStaff: ['Dashboard', 'Transport', 'WorkManagement'],
+  [ROLE.GATE]: ['Dashboard', 'Transport', 'WorkManagement'],
 
-  LoadingUnloadingStaff: ['Dashboard', 'Transport', 'WorkManagement'],
+  [ROLE.LOADING]: ['Dashboard', 'Transport', 'WorkManagement'],
 
-  Employee: ['Dashboard', 'WorkManagement', 'Monitoring'],
+  [ROLE.EMPLOYEE]: ['Dashboard', 'WorkManagement', 'Monitoring'],
 
-  Operator: ['Dashboard', 'WorkManagement', 'Monitoring'],
-
-  Driver: ['Dashboard', 'Transport', 'WorkManagement'],
-
-  Transporter: ['Dashboard', 'Transport', 'WorkManagement'],
+  // Driver ko Work Management (Tasks) nahi dikhta — sirf Dashboard + Transport (Live Trips)
+  [ROLE.DRIVER_TRANSPORTER]: ['Dashboard', 'Transport'],
 };
 
 // ----------------------------------------------------
 // 4. ROLE NORMALIZATION
 // ----------------------------------------------------
 
-const ROLE_ALIASES = {
-  'System Administrator': 'SuperAdmin',
-  'System Admin': 'SuperAdmin',
-  Administrator: 'Admin',
-  Director: 'Director',
-  HODs: 'HOD',
-  'Department Head': 'HOD',
-  'Reporting Senior': 'ReportingSenior',
-  'Transport Manager': 'TransportManager',
-  'Dispatch Personnel': 'DispatchPersonnel',
-  'Dispatch Staff': 'DispatchPersonnel',
-  'Gate Staff': 'GateSecurityStaff',
-  'Security Staff': 'GateSecurityStaff',
-  'Gate and Security Staff': 'GateSecurityStaff',
-  'Loading Staff': 'LoadingUnloadingStaff',
-  'Unloading Staff': 'LoadingUnloadingStaff',
-  'Loading and Unloading Staff': 'LoadingUnloadingStaff',
-  Employees: 'Employee',
-  'Employees and Operators': 'Operator',
-  Driver: 'Driver',
-  Drivers: 'Driver',
-  'Drivers and Transporters': 'Transporter',
-};
-
-export const normalizeRole = role => {
-  if (!role) return '';
-
-  const trimmedRole = String(role).trim();
-
-  return ROLE_ALIASES[trimmedRole] || trimmedRole.replace(/\s+/g, '');
-};
+// normalizeRole aab config/roles.js se aata hai (backend enum ke saath sync).
+export { normalizeRole } from './roles';
 
 // ----------------------------------------------------
 // 5. GET MENUS FOR ROLE

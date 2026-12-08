@@ -57,6 +57,7 @@ import VisitorLogScreen from '../Screens/Transport/GateMan/VisitorLog/VisitorLog
 import LiveTripsScreen from '../Screens/Transport/LiveTrips/LiveTripsScreen';
 import { WorkflowTicker } from '../components/Workflow/Shells';
 import { HOME_ROUTE, normalizeRole } from '../utils/workflow';
+import { getPrimaryRole } from '../config/roles';
 import colors from '../themes/colors';
 
 const Stack = createNativeStackNavigator();
@@ -64,9 +65,7 @@ const Drawer = createDrawerNavigator();
 
 // Transport Stack
 const TransportStack = () => (
-  <Stack.Navigator screenOptions={{ headerShown: false }}>
-
-  </Stack.Navigator>
+  <Stack.Navigator screenOptions={{ headerShown: false }}></Stack.Navigator>
 );
 
 // Work Management Stack
@@ -125,8 +124,9 @@ const MoreStack = () => (
 const AuthStack = ({ route }) => {
   const userRole = route?.params?.userRole || '';
 
-  // Role → home dashboard (handles "GateSecurityStaff", "Transport Manager", Accounts, Unloading…)
-  const getInitialRoute = role => HOME_ROUTE[normalizeRole(role)] || 'Dashboard';
+  // Role → home dashboard (backend enum values + purane aliases dono handle hote hain)
+  const getInitialRoute = role =>
+    HOME_ROUTE[normalizeRole(role)] || 'Dashboard';
 
   return (
     <Stack.Navigator
@@ -149,7 +149,10 @@ const AuthStack = ({ route }) => {
       <Stack.Screen name="AccountsDashboard" component={AccountsDashboard} />
       <Stack.Screen name="VehicleWorkflow" component={VehicleWorkflowScreen} />
       <Stack.Screen name="VisitorLog" component={VisitorLogScreen} />
-      <Stack.Screen name="ArrivedAtFactory" component={ArrivedAtFactoryScreen} />
+      <Stack.Screen
+        name="ArrivedAtFactory"
+        component={ArrivedAtFactoryScreen}
+      />
       <Stack.Screen name="LiveTrips" component={LiveTripsScreen} />
       <Stack.Screen name="VehicleEntry" component={VehicleEntryScreen} />
       <Stack.Screen
@@ -179,14 +182,8 @@ const AuthStack = ({ route }) => {
         name="VehicleAssignment"
         component={VehicleAssignmentScreen}
       />
-      <Stack.Screen
-        name="MaterialLoading"
-        component={MaterialLoadingScreen}
-      />
-      <Stack.Screen
-        name="BillingInvoice"
-        component={BillingInvoiceScreen}
-      />
+      <Stack.Screen name="MaterialLoading" component={MaterialLoadingScreen} />
+      <Stack.Screen name="BillingInvoice" component={BillingInvoiceScreen} />
       <Stack.Screen name="DriverDashboard" component={DriverDashboardScreen} />
       <Stack.Screen
         name="UnloadingCompleted"
@@ -263,29 +260,29 @@ const AuthStack = ({ route }) => {
 const AuthNavigation = ({ userRole }) => {
   return (
     <>
-    <WorkflowTicker />
-    <Drawer.Navigator
-      screenOptions={{
-        headerShown: false,
-        drawerType: 'slide',
-        drawerStyle: {
-          width: '80%',
-          backgroundColor: colors.background,
-        },
-        overlayColor: 'rgba(7, 20, 71, 0.55)',
-        swipeEnabled: true,
-      }}
-      drawerContent={props => <Sidebar navigation={props.navigation} />}
-    >
-      <Drawer.Screen
-        name="AuthStack"
-        component={AuthStack}
-        options={{
-          drawerLabel: 'Home',
+      <WorkflowTicker />
+      <Drawer.Navigator
+        screenOptions={{
+          headerShown: false,
+          drawerType: 'slide',
+          drawerStyle: {
+            width: '80%',
+            backgroundColor: colors.background,
+          },
+          overlayColor: 'rgba(7, 20, 71, 0.55)',
+          swipeEnabled: true,
         }}
-        initialParams={{ userRole }}
-      />
-    </Drawer.Navigator>
+        drawerContent={props => <Sidebar navigation={props.navigation} />}
+      >
+        <Drawer.Screen
+          name="AuthStack"
+          component={AuthStack}
+          options={{
+            drawerLabel: 'Home',
+          }}
+          initialParams={{ userRole }}
+        />
+      </Drawer.Navigator>
     </>
   );
 };
@@ -295,8 +292,8 @@ const RootNavigation = () => {
   const { token, isAuthenticated, user } = useSelector(state => state.user);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Get user role for dashboard routing
-  const userRole = user?.role;
+  // Backend user.roles[] array hota hai; primary role nikal ke routing karo
+  const userRole = getPrimaryRole(user);
 
   useEffect(() => {
     const bootstrap = async () => {

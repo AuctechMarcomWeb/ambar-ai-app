@@ -240,7 +240,7 @@ const workflowSlice = createSlice({
       if (!t) return;
       const n = Date.now();
       const prev = DRIVER_STATES[t.st];
-      const both = msg => [ROLE.TM, ROLE.ADMIN].forEach(r => notify(state, msg, 'ok', r));
+      const both = msg => [ROLE.TM, ROLE.ADMIN, ROLE.SUPERADMIN, ROLE.DIRECTOR, ROLE.HOD].forEach(r => notify(state, msg, 'ok', r));
       if (t.st === 0) {
         t.st = 1;
         t.gt = n;
@@ -332,7 +332,7 @@ const workflowSlice = createSlice({
         .forEach(t => {
           t.esc = true;
           log(state, 'System', 'Driver app', 'Escalation', t.no, 'Waiting at gate', 'Escalated to Director');
-          notify(state, `⚠ ${t.no} (${t.drv}) waiting at gate for 30+ min – not taken inside`, 'bad', ROLE.ADMIN);
+          notify(state, `⚠ ${t.no} (${t.drv}) waiting at gate for 30+ min – not taken inside`, 'bad', ROLE.DIRECTOR);
         });
     },
 

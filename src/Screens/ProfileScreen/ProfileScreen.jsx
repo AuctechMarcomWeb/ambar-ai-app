@@ -20,6 +20,7 @@ import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
 import { logout } from '../../redux/slice/userSlice';
 import { clearCachedToken } from '../../api/apiConfig';
+import { ROLE_LABELS, getPrimaryRole } from '../../config/roles';
 import { navigateTo } from '../../navigation/navigationRef';
 
 const ProfileScreen = ({ route }) => {
@@ -27,6 +28,9 @@ const ProfileScreen = ({ route }) => {
   const dispatch = useDispatch();
   const storedUser = useSelector(state => state.user?.user);
 
+  // Profile API yahan baar-baar call nahi karte — data Redux/cache se aata hai.
+  // API sirf login/app-start pe ek baar call hota hai (RootNavigation bootstrap),
+  // aur update ke baad EditProfile save pe dobara call hota hai.
   // Redux user is the live source of truth; route params only seed it.
   const source = {
     ...(route?.params?.user || {}),
@@ -35,7 +39,8 @@ const ProfileScreen = ({ route }) => {
 
   const user = {
     name: source.name || 'User',
-    role: source.role || 'Team Member',
+    // Backend user.roles[] array me aata hai — primary role ka label dikhao
+    role: ROLE_LABELS[getPrimaryRole(source)] || source.role || 'Team Member',
     employeeId:
       source.employeeId || source.userId || source.id || 'Not Available',
     email: source.email || 'Not Available',

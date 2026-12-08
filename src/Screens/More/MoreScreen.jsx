@@ -10,9 +10,13 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 
+import { useSelector } from 'react-redux';
+
 import { FontFamily, FontSize } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
 import BackHeader from '../../components/BackHeader/BackHeader';
+import { getPrimaryRole } from '../../config/roles';
+import { ROLE_MENUS } from '../../config/menuConfig';
 
 const MENU_ITEMS = [
   {
@@ -21,6 +25,7 @@ const MENU_ITEMS = [
     label: 'Ask Amber AI',
     description: 'Get insights & smart actions',
     routeName: 'AIAssistant',
+    menuKey: 'ReportsAI',
     color: '#FF7A00',
     bgColor: '#FFF5EB',
   },
@@ -30,6 +35,7 @@ const MENU_ITEMS = [
     label: 'Compliance',
     description: 'Track compliance & safety requirements',
     routeName: 'Compliance',
+    menuKey: 'Compliance',
     color: '#2563EB',
     bgColor: '#EFF6FF',
   },
@@ -39,6 +45,7 @@ const MENU_ITEMS = [
     label: 'Alerts',
     description: 'Monitor live operational alerts',
     routeName: 'Alerts',
+    menuKey: 'Monitoring',
     color: '#DC2626',
     bgColor: '#FEF2F2',
     badge: 4,
@@ -58,6 +65,7 @@ const MENU_ITEMS = [
     label: 'Maintenance',
     description: 'Packaging, press & site schedules',
     routeName: 'Maintenance',
+    menuKey: 'MaintenancePurchase',
     color: '#7C3AED',
     bgColor: '#FAF5FF',
   },
@@ -67,6 +75,7 @@ const MENU_ITEMS = [
     label: 'Team',
     description: 'Manage team members & roles',
     routeName: 'Team',
+    menuKey: 'Administration',
     color: '#16A34A',
     bgColor: '#F0FDF4',
   },
@@ -118,6 +127,14 @@ const DIRECT_ROUTES = new Set([
 ]);
 
 const MoreScreen = ({ navigation }) => {
+  // Role ke hisaab se menus (menuConfig ROLE_MENUS)
+  const role = useSelector(s => getPrimaryRole(s.user?.user || s.user?.profile));
+  const roleMenus = ROLE_MENUS[role] || [];
+  const visibleItems = MENU_ITEMS.filter(
+    item => !item.menuKey || roleMenus.includes(item.menuKey),
+  );
+  const canSee = menuKey => roleMenus.includes(menuKey);
+
   const handleMenuPress = item => {
     if (DIRECT_ROUTES.has(item.routeName)) {
       navigation?.navigate?.(item.routeName);
@@ -139,6 +156,7 @@ const MoreScreen = ({ navigation }) => {
 
           {/* Quick Stats */}
           <View style={styles.statsContainer}>
+            {canSee('Monitoring') && (
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => navigation?.navigate?.('Alerts')}
@@ -152,7 +170,9 @@ const MoreScreen = ({ navigation }) => {
               <Text style={styles.statValue}>4</Text>
               <Text style={styles.statLabel}>Alerts</Text>
             </TouchableOpacity>
+            )}
 
+            {canSee('MaintenancePurchase') && (
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => navigation?.navigate?.('Maintenance')}
@@ -166,7 +186,9 @@ const MoreScreen = ({ navigation }) => {
               <Text style={styles.statValue}>2</Text>
               <Text style={styles.statLabel}>Maintenance</Text>
             </TouchableOpacity>
+            )}
 
+            {canSee('Compliance') && (
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => navigation?.navigate?.('Compliance')}
@@ -180,11 +202,12 @@ const MoreScreen = ({ navigation }) => {
               <Text style={styles.statValue}>3</Text>
               <Text style={styles.statLabel}>Pending</Text>
             </TouchableOpacity>
+            )}
           </View>
 
           {/* Menu List */}
           <View style={styles.listSection}>
-            {MENU_ITEMS.map(item => (
+            {visibleItems.map(item => (
               <TouchableOpacity
                 key={item.id}
                 activeOpacity={0.78}

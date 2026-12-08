@@ -14,11 +14,14 @@ import Svg, { Path, Polygon } from 'react-native-svg';
 import { FontFamily, FontSize } from '../../themes/typography';
 import colors from '../../themes/colors';
 import {
+  ELEVATED_ROLES,
   HOME_ROUTE,
   ROLE,
   ROLE_LABEL,
   normalizeRole,
 } from '../../utils/workflow';
+import { getPrimaryRole } from '../../config/roles';
+import { ROLE_MENUS } from '../../config/menuConfig';
 import AppLayout from '../AppLayout/AppLayout';
 
 // Drawer entries are mapped to screens that actually exist in AuthStack.
@@ -30,6 +33,7 @@ const MENU_ITEMS = [
     icon: 'view-dashboard-outline',
     activeIcon: 'view-dashboard',
     home: true,
+    menuKey: 'Dashboard',
     tint: colors.successBg,
     accent: colors.primary,
   },
@@ -38,7 +42,8 @@ const MENU_ITEMS = [
     label: 'Vehicle Workflow',
     icon: 'transit-connection-variant',
     route: 'VehicleWorkflow',
-    roles: [ROLE.ADMIN, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.GATE],
+    menuKey: 'Transport',
+    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.GATE],
     tint: colors.successBg,
     accent: colors.primary,
   },
@@ -47,7 +52,8 @@ const MENU_ITEMS = [
     label: 'Gate Entry',
     icon: 'login-variant',
     route: 'VehicleEntry',
-    roles: [ROLE.GATE, ROLE.ADMIN],
+    menuKey: 'Transport',
+    roles: [ROLE.GATE, ...ELEVATED_ROLES],
     tint: colors.successBg,
     accent: colors.success,
   },
@@ -56,7 +62,8 @@ const MENU_ITEMS = [
     label: 'Gate Exit',
     icon: 'logout-variant',
     route: 'VehicleExit',
-    roles: [ROLE.GATE, ROLE.ADMIN],
+    menuKey: 'Transport',
+    roles: [ROLE.GATE, ...ELEVATED_ROLES],
     tint: colors.warningBg,
     accent: colors.warning,
   },
@@ -65,7 +72,8 @@ const MENU_ITEMS = [
     label: 'Visitor Log',
     icon: 'car-side',
     route: 'VisitorLog',
-    roles: [ROLE.GATE, ROLE.ADMIN],
+    menuKey: 'Transport',
+    roles: [ROLE.GATE, ...ELEVATED_ROLES],
     tint: colors.infoBg,
     accent: colors.info,
   },
@@ -74,7 +82,8 @@ const MENU_ITEMS = [
     label: 'Live Trips',
     icon: 'map-marker-path',
     route: 'LiveTrips',
-    roles: [ROLE.ADMIN, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.DRIVER],
+    menuKey: 'Transport',
+    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC],
     tint: colors.primaryBg,
     accent: colors.accent,
   },
@@ -83,7 +92,7 @@ const MENU_ITEMS = [
     label: 'Billing & Invoice',
     icon: 'receipt-outline',
     route: 'BillingInvoice',
-    roles: [ROLE.AC, ROLE.ADMIN],
+    roles: [ROLE.AC, ...ELEVATED_ROLES],
     tint: colors.successBg,
     accent: colors.success,
   },
@@ -93,7 +102,8 @@ const MENU_ITEMS = [
     icon: 'clipboard-text-outline',
     activeIcon: 'clipboard-text',
     route: 'Tasks',
-    roles: [ROLE.ADMIN, ROLE.TM, ROLE.DM, ROLE.UM],
+    // Role restriction ab menuConfig ROLE_MENUS se aayegi (WorkManagement)
+    menuKey: 'WorkManagement',
     tint: colors.infoBg,
     accent: colors.info,
   },
@@ -103,6 +113,7 @@ const MENU_ITEMS = [
     icon: 'chart-bar',
     route: 'Reports',
     params: { screen: 'ReportsList' },
+    menuKey: 'ReportsAI',
     activeNames: ['Reports', 'ReportsList', 'ReportDetails'],
     tint: colors.primaryBg,
     accent: colors.accent,
@@ -114,6 +125,7 @@ const MENU_ITEMS = [
     activeIcon: 'file-check',
     route: 'More',
     params: { screen: 'Compliance' },
+    menuKey: 'Compliance',
     activeNames: ['Compliance', 'ComplianceList', 'ComplianceDetails'],
     tint: colors.infoBg,
     accent: colors.info,
@@ -125,6 +137,7 @@ const MENU_ITEMS = [
     activeIcon: 'bell-alert',
     route: 'More',
     params: { screen: 'Alerts' },
+    menuKey: 'Monitoring',
     activeNames: ['Alerts', 'AlertsList', 'AlertDetails'],
     tint: colors.dangerBg,
     accent: colors.danger,
@@ -135,6 +148,7 @@ const MENU_ITEMS = [
     icon: 'wrench-outline',
     route: 'More',
     params: { screen: 'Maintenance' },
+    menuKey: 'MaintenancePurchase',
     activeNames: ['Maintenance', 'MaintenanceList', 'MaintenanceDetails'],
     tint: colors.warningBg,
     accent: colors.warning,
@@ -144,6 +158,7 @@ const MENU_ITEMS = [
     label: 'Ask Amber AI',
     icon: 'robot-happy-outline',
     route: 'AIAssistant',
+    menuKey: 'ReportsAI',
     tint: colors.primaryBg,
     accent: colors.accent,
   },
@@ -174,7 +189,7 @@ const Sidebar = ({ navigation }) => {
   const state = useSelector(s => s.user || {});
   const user = state.user || state.profile || {};
 
-  const role = normalizeRole(user?.role || state.role);
+  const role = normalizeRole(getPrimaryRole(user) || state.role);
   const homeRoute = HOME_ROUTE[role] || 'Dashboard';
   const userName =
     user?.name || user?.fullName || user?.username || 'Admin User';
@@ -192,9 +207,18 @@ const Sidebar = ({ navigation }) => {
       .toUpperCase();
   }, [userName]);
 
+  // Menus = menuConfig ROLE_MENUS (role ke hisaab se) + item-specific roles.
+  // menuKey wala item tabhi dikhega jab wo menu role ko allowed ho.
+  const roleMenus = ROLE_MENUS[role] || [];
   const menus = useMemo(
-    () => MENU_ITEMS.filter(menu => !menu.roles || menu.roles.includes(role)),
-    [role],
+    () =>
+      MENU_ITEMS.filter(
+        menu =>
+          (!menu.menuKey || roleMenus.includes(menu.menuKey)) &&
+          (!menu.roles || menu.roles.includes(role)),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [role, roleMenus.join(',')],
   );
 
   const activeRoute = getActiveRouteName(navigation?.getState?.());

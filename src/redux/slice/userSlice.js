@@ -1,4 +1,5 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { getPrimaryRole } from '../../config/roles';
 
 const initialState = {
   user: null,
@@ -25,7 +26,7 @@ const userSlice = createSlice({
       state.token = action.payload.token;
       state.user = action.payload.user;
       state.profile = action.payload.user; // Store profile
-      state.role = action.payload.user?.role;
+      state.role = getPrimaryRole(action.payload.user);
       state.permissions = action.payload.user?.permissions || [];
       state.isAuthenticated = true;
       state.error = null;
@@ -43,7 +44,7 @@ const userSlice = createSlice({
     setUser: (state, action) => {
       state.user = action.payload;
       state.profile = action.payload; // Store full profile
-      state.role = action.payload?.role;
+      state.role = getPrimaryRole(action.payload);
       state.permissions = action.payload?.permissions || [];
     },
 
@@ -61,6 +62,7 @@ const userSlice = createSlice({
     // Update profile
     updateProfile: (state, action) => {
       state.user = { ...state.user, ...action.payload };
+      state.role = getPrimaryRole(state.user);
     },
 
     // Clear error

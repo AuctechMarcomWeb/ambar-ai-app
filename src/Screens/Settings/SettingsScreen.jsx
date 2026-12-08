@@ -87,36 +87,6 @@ const SettingsScreen = ({ navigation }) => {
 
             <View style={styles.divider} />
 
-            {/* Change Password */}
-            <TouchableOpacity
-              style={styles.row}
-              activeOpacity={0.72}
-              onPress={() =>
-                Alert.alert('Password', 'Navigate to Change Password')
-              }
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.purpleIconBox}>
-                  <MaterialCommunityIcons
-                    name="lock-outline"
-                    size={20}
-                    color={colors.accent}
-                  />
-                </View>
-                <View>
-                  <Text style={styles.label}>Change Password</Text>
-                  <Text style={styles.subLabel}>Keep your account secure</Text>
-                </View>
-              </View>
-              <MaterialCommunityIcons
-                name="chevron-right"
-                size={20}
-                color={colors.textMuted}
-              />
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
             {/* Terms & Privacy */}
             <TouchableOpacity
               style={styles.row}

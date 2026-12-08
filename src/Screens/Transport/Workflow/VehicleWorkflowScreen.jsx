@@ -4,7 +4,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 
 import Colors from '../../../themes/colors';
 import useWorkflow, { useNow } from '../../../hooks/useWorkflow';
-import { FLOWS, ROLE, ROLE_LABEL, isOpen, isLate, ownerOf } from '../../../utils/workflow';
+import { FLOWS, ROLE, ROLE_LABEL, isElevated, isOpen, isLate, ownerOf } from '../../../utils/workflow';
 import { DashboardShell } from '../../../components/Workflow/Shells';
 import { SectionCard, PipelineStrip, VehicleCard, InfoNote, EmptyState, PrimaryButton } from '../../../components/Workflow/WorkflowUI';
 import { VehicleActionSheet, TimelineSheet, RegisterVehicleSheet } from '../../../components/Workflow/WorkflowSheets';
@@ -20,18 +20,18 @@ const VehicleWorkflowScreen = ({ navigation, route }) => {
   const { vehicles, me } = useWorkflow();
   const now = useNow();
   const [cat, setCat] = useState(route?.params?.cat || (me === ROLE.UM ? 'Inward' : 'Outward'));
-  const defaultFilter = [ROLE.ADMIN, ROLE.GATE].includes(me) ? 'open' : 'mine';
+  const defaultFilter = isElevated(me) || me === ROLE.GATE ? 'open' : 'mine';
   const [filter, setFilter] = useState(route?.params?.filter || defaultFilter);
   const [actionV, setActionV] = useState(null);
   const [timelineV, setTimelineV] = useState(null);
   const [register, setRegister] = useState(null);
-  const canRegister = [ROLE.GATE, ROLE.ADMIN].includes(me);
+  const canRegister = me === ROLE.GATE || isElevated(me);
 
   const list = useMemo(() => {
     const vs = vehicles.filter(v => v.cat === cat);
     switch (filter) {
       case 'mine':
-        return vs.filter(v => isOpen(v) && (me === ROLE.ADMIN || ownerOf(v) === me));
+        return vs.filter(v => isOpen(v) && (isElevated(me) || ownerOf(v) === me));
       case 'late':
         return vs.filter(v => isLate(v, now));
       case 'closed':

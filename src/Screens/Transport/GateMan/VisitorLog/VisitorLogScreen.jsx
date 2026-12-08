@@ -7,7 +7,7 @@ import { useDispatch } from 'react-redux';
 import Colors from '../../../../themes/colors';
 import useWorkflow from '../../../../hooks/useWorkflow';
 import { visitorExit } from '../../../../redux/slice/workflowSlice';
-import { ROLE, fmtTime, toast } from '../../../../utils/workflow';
+import { ROLE, fmtTime, isElevated, toast } from '../../../../utils/workflow';
 import { DashboardShell } from '../../../../components/Workflow/Shells';
 import { SectionCard, InfoNote, PrimaryButton, Pill, EmptyState } from '../../../../components/Workflow/WorkflowUI';
 import { RegisterVisitorSheet } from '../../../../components/Workflow/WorkflowSheets';
@@ -19,7 +19,7 @@ const VisitorLogScreen = ({ navigation }) => {
   const { visitors, me, userName } = useWorkflow();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('inside');
-  const can = [ROLE.GATE, ROLE.ADMIN].includes(me);
+  const can = me === ROLE.GATE || isElevated(me);
 
   const list = useMemo(() => (tab === 'inside' ? visitors.filter(x => !x.ex) : visitors), [visitors, tab]);
 
