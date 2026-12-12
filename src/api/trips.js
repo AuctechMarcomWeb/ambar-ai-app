@@ -56,7 +56,7 @@ const get = async (path, config = {}) => {
 /* ── Driver (DRIVER_TRANSPORTER) ────────────────── */
 
 /**
- * @param {{ vehicleId: string, arrivedAtFactoryPhoto?: string, note?: string }} payload
+ * @param {{ vehicleId: string, arrivedAtFactoryPhoto: string, note?: string }} payload
  */
 export const arrivedAtFactory = payload => post('/arrived-at-factory', payload);
 

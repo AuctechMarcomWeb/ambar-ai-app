@@ -133,8 +133,15 @@ const MaterialLoadingScreen = ({ navigation }) => {
     setTab('done');
   };
 
-  const pickPhoto = () => {
+  const pickPhoto = async () => {
     try {
+      const { PermissionsAndroid } = require('react-native');
+      const granted = await PermissionsAndroid.request('android.permission.CAMERA');
+      if (granted !== 'granted') {
+        toast('Camera permission denied');
+        return;
+      }
+
       const picker = require('react-native-image-picker');
       picker.launchCamera({ mediaType: 'photo', quality: 0.6 }, res => {
         const uri = res?.assets?.[0]?.uri;

@@ -1,17 +1,21 @@
-import axios from 'axios';
-import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAxiosInstance, setCachedToken } from './apiConfig';
+
 import { getPrimaryRole } from '../config/roles';
 import { getMenuForRole } from '../config/menuConfig';
 
+// ==========================================
+// COMMON API INSTANCES
+// ==========================================
+
 const authApi = createAxiosInstance('auth');
 const userApi = createAxiosInstance('users');
+const uploadApi = createAxiosInstance('upload', { skipDefaultContentType: true });
 
-/**
- * Login with userId and password
- * Returns: { success, token, user, message }
- */
+// ==========================================
+// LOGIN WITH PASSWORD
+// ==========================================
+
 export const loginWithPassword = async (userId, password) => {
   try {
     const response = await authApi.post('/loginWithPassword', {
@@ -21,23 +25,30 @@ export const loginWithPassword = async (userId, password) => {
 
     if (response.data.success && response.data.data) {
       const data = response.data.data;
+      const userData = data.user || data;
       const token = data.authToken || data.token;
 
-      // Cache token for subsequent requests
-      setCachedToken(token);
+      if (token) {
+        setCachedToken(token);
+      }
 
       return {
         success: true,
-        token: token,
-        user: data.user || data,
-        role: data.user ? getPrimaryRole(data.user) : getPrimaryRole(data),
-        permissions: (data.user || data).permissions || [],
+        token,
+        user: userData,
+        role: getPrimaryRole(userData),
+        permissions: userData.permissions || [],
         message: response.data.message,
       };
     }
-    return { success: false, message: response.data.message };
+
+    return {
+      success: false,
+      message: response.data.message,
+    };
   } catch (error) {
-    console.error('Login error:', error);
+    console.error('Login error:', error.response?.data || error.message);
+
     return {
       success: false,
       message: error.response?.data?.message || error.message,
@@ -45,102 +56,123 @@ export const loginWithPassword = async (userId, password) => {
   }
 };
 
-/**
- * Send login OTP
- * @param {string} identifier - userId, email or phone number
- * Returns: { success, challengeId, message }
- */
+// ==========================================
+// SEND LOGIN OTP
+// ==========================================
+
 export const sendLoginOtp = async identifier => {
   try {
-    const response = await authApi.post('/login/otp/send', { identifier });
+    const response = await authApi.post('/login/otp/send', {
+      identifier,
+    });
+
     if (response.data.success) {
       return {
         success: true,
         challengeId: response.data.data?.challengeId,
-        otp: response.data.data?.otp,
         message: response.data.message,
       };
     }
-    return { success: false, message: response.data.message };
-  } catch (error) {
-    console.error('Send OTP error:', error);
+
     return {
       success: false,
-      message: error.response?.data?.message || error.message || 'Could not send OTP.',
+      message: response.data.message,
+    };
+  } catch (error) {
+    console.error('Send OTP error:', error.response?.data || error.message);
+
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message,
     };
   }
 };
 
-/**
- * Resend login OTP
- * @param {string} challengeId
- * Returns: { success, challengeId, message }
- */
+// ==========================================
+// RESEND LOGIN OTP
+// ==========================================
+
 export const resendLoginOtp = async challengeId => {
   try {
-    const response = await authApi.post('/login/otp/resend', { challengeId });
+    const response = await authApi.post('/login/otp/resend', {
+      challengeId,
+    });
+
     if (response.data.success) {
       return {
         success: true,
         challengeId: response.data.data?.challengeId,
-        otp: response.data.data?.otp,
         message: response.data.message,
       };
     }
-    return { success: false, message: response.data.message };
-  } catch (error) {
-    console.error('Resend OTP error:', error);
+
     return {
       success: false,
-      message: error.response?.data?.message || error.message || 'Could not resend OTP.',
+      message: response.data.message,
+    };
+  } catch (error) {
+    console.error('Resend OTP error:', error.response?.data || error.message);
+
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message,
     };
   }
 };
 
-/**
- * Verify login OTP and complete sign-in
- * @param {string} challengeId
- * @param {string} otp - 6 digit OTP
- * @param {string} fcmToken - optional push token
- * Returns: { success, token, user, message }
- */
+// ==========================================
+// VERIFY LOGIN OTP
+// ==========================================
+
 export const verifyLoginOtp = async (challengeId, otp, fcmToken) => {
   try {
-    const response = await authApi.post('/login/otp/verify', { challengeId, otp, fcmToken });
+    const response = await authApi.post('/login/otp/verify', {
+      challengeId,
+      otp,
+      fcmToken,
+    });
+
     if (response.data.success && response.data.data) {
       const data = response.data.data;
       const userData = data.user || data;
       const token = data.token || data.authToken;
-      setCachedToken(token);
+
+      if (token) {
+        setCachedToken(token);
+      }
+
       return {
         success: true,
-        token: token,
+        token,
         user: userData,
         role: getPrimaryRole(userData),
         permissions: userData.permissions || [],
         message: response.data.message,
       };
     }
-    return { success: false, message: response.data.message };
-  } catch (error) {
-    console.error('Verify OTP error:', error);
+
     return {
       success: false,
-      message: error.response?.data?.message || error.message || 'Invalid OTP.',
+      message: response.data.message,
+    };
+  } catch (error) {
+    console.error('Verify OTP error:', error.response?.data || error.message);
+
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message,
     };
   }
 };
 
-/**
- * Get user profile with permissions
- * Returns: { success, user, permissions, role, message }
- */
+// ==========================================
+// GET USER PROFILE
+// ==========================================
+
 export const getProfile = async () => {
   try {
-    // authApi will automatically use cached token from interceptor
     const response = await authApi.get('/profile');
 
-    // Backend /profile -> data = user object (kabhi-kabhi { user } bhi)
     const payload = response.data.data;
     const userData = payload?.user || payload;
 
@@ -148,53 +180,31 @@ export const getProfile = async () => {
       const permissions = userData.permissions || [];
       const role = getPrimaryRole(userData);
 
-      console.log('✅ Profile API Response:');
-      console.log('   - User:', userData.name);
-      console.log('   - Roles:', userData.roles);
-      console.log('   - Primary Role:', role);
-      console.log('   - Total Permissions:', permissions.length);
+      console.log('Profile loaded:', {
+        user: userData.name,
+        roles: userData.roles,
+        primaryRole: role,
+        permissions: permissions.length,
+      });
 
       return {
         success: true,
         user: userData,
-        permissions: permissions,
+        permissions,
         role,
         roles: userData.roles || [role].filter(Boolean),
-        // Role ke hisaab se menu access (backend permissions nahi bhejta)
         menus: getMenuForRole(role),
         message: response.data.message,
       };
     }
 
-    console.warn('Profile API error:', response.data.message);
     return {
       success: false,
       message: response.data.message || 'Failed to fetch profile',
     };
   } catch (error) {
-    console.error('Profile error:', error.message);
-    console.error('Profile error response:', error.response?.data);
-    return {
-      success: false,
-      message:
-        error.response?.data?.message || error.message || 'Network error',
-    };
-  }
-};
+    console.error('Profile error:', error.response?.data || error.message);
 
-/**
- * Logout
- * Returns: { success, message }
- */
-export const logout = async () => {
-  try {
-    const response = await authApi.post('/logout');
-    return {
-      success: true,
-      message: response.data.message,
-    };
-  } catch (error) {
-    console.error('Logout error:', error);
     return {
       success: false,
       message: error.response?.data?.message || error.message,
@@ -202,34 +212,69 @@ export const logout = async () => {
   }
 };
 
-// Backend PATCH /users/:id sirf ye fields leta hai (updateUserSchema).
-// Baaki fields (avatar etc.) yahin hata do, warna validation fail hoga.
+// ==========================================
+// LOGOUT
+// ==========================================
+
+export const logout = async () => {
+  try {
+    const response = await authApi.post('/logout');
+
+    return {
+      success: true,
+      message: response.data.message,
+    };
+  } catch (error) {
+    console.error('Logout error:', error.response?.data || error.message);
+
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message,
+    };
+  }
+};
+
+// ==========================================
+// UPDATE USER
+// ==========================================
+
 const EDITABLE_FIELDS = ['name', 'phone', 'email', 'gender', 'roles', 'status'];
+
 const sanitizeUserPayload = data => {
   const payload = {};
+
   EDITABLE_FIELDS.forEach(key => {
-    if (data?.[key] !== undefined) payload[key] = data[key];
+    if (data?.[key] !== undefined) {
+      payload[key] = data[key];
+    }
   });
+
   if (payload.phone) {
     payload.phone = String(payload.phone).replace(/[^\d+]/g, '');
   }
-  if (payload.email) payload.email = String(payload.email).trim().toLowerCase();
-  if (payload.name) payload.name = String(payload.name).trim();
+
+  if (payload.email) {
+    payload.email = String(payload.email).trim().toLowerCase();
+  }
+
+  if (payload.name) {
+    payload.name = String(payload.name).trim();
+  }
+
   return payload;
 };
 
-/**
- * Update user — backend: PATCH /api/v1/users/:id (UUID)
- * @param {string} id - User UUID (user.id)
- * @param {object} userData - { name, phone, email, gender, roles, status }
- * Returns: { success, user, message }
- */
 export const updateUserById = async (id, userData) => {
   try {
     const targetId = id || userData?.id;
+
     if (!targetId) {
-      return { success: false, message: 'User id missing hai — pehle login/profile load karo.' };
+      return {
+        success: false,
+        message: 'User ID missing',
+      };
     }
+
     const response = await userApi.patch(
       `/${targetId}`,
       sanitizeUserPayload(userData),
@@ -243,30 +288,14 @@ export const updateUserById = async (id, userData) => {
         message: response.data.message,
       };
     }
-    return { success: false, message: response.data.message };
-  } catch (error) {
-    console.error('Update user error:', error.response?.data || error.message);
+
     return {
       success: false,
-      message: error.response?.data?.message || error.message || 'Update failed',
+      message: response.data.message,
     };
-  }
-};
-
-/**
- * Update own profile — stored user ka UUID nikaal ke PATCH /users/:id call karta hai.
- * Returns: { success, user, message }
- */
-export const updateProfile = async userData => {
-  try {
-    let userId = userData?.id;
-    if (!userId) {
-      const saved = await AsyncStorage.getItem('userData');
-      userId = saved ? JSON.parse(saved)?.id : null;
-    }
-    return await updateUserById(userId, userData);
   } catch (error) {
-    console.error('Update profile error:', error);
+    console.error('Update user error:', error.response?.data || error.message);
+
     return {
       success: false,
       message: error.response?.data?.message || error.message,
@@ -274,13 +303,34 @@ export const updateProfile = async userData => {
   }
 };
 
-/**
- * Update Password
- * @param {string} userId - User ID
- * @param {string} currentPassword - Current password
- * @param {string} newPassword - New password
- * Returns: { success, message }
- */
+// ==========================================
+// UPDATE OWN PROFILE
+// ==========================================
+
+export const updateProfile = async userData => {
+  try {
+    let userId = userData?.id;
+
+    if (!userId) {
+      const saved = await AsyncStorage.getItem('userData');
+      userId = saved ? JSON.parse(saved)?.id : null;
+    }
+
+    return await updateUserById(userId, userData);
+  } catch (error) {
+    console.error('Update profile error:', error.message);
+
+    return {
+      success: false,
+      message: error.response?.data?.message || error.message,
+    };
+  }
+};
+
+// ==========================================
+// UPDATE PASSWORD
+// ==========================================
+
 export const updatePassword = async (userId, currentPassword, newPassword) => {
   try {
     const response = await authApi.post('/updatePassword', {
@@ -289,15 +339,16 @@ export const updatePassword = async (userId, currentPassword, newPassword) => {
       newPassword,
     });
 
-    if (response.data.success) {
-      return {
-        success: true,
-        message: response.data.message || 'Password updated successfully',
-      };
-    }
-    return { success: false, message: response.data.message };
+    return {
+      success: !!response.data.success,
+      message: response.data.message,
+    };
   } catch (error) {
-    console.error('Update password error:', error);
+    console.error(
+      'Update password error:',
+      error.response?.data || error.message,
+    );
+
     return {
       success: false,
       message: error.response?.data?.message || error.message,
@@ -305,12 +356,10 @@ export const updatePassword = async (userId, currentPassword, newPassword) => {
   }
 };
 
-/**
- * Create Password (for users without password)
- * @param {string} userId - User ID
- * @param {string} password - New password
- * Returns: { success, message }
- */
+// ==========================================
+// CREATE PASSWORD
+// ==========================================
+
 export const createPassword = async (userId, password) => {
   try {
     const response = await authApi.post('/createPassword', {
@@ -318,15 +367,16 @@ export const createPassword = async (userId, password) => {
       password,
     });
 
-    if (response.data.success) {
-      return {
-        success: true,
-        message: response.data.message || 'Password created successfully',
-      };
-    }
-    return { success: false, message: response.data.message };
+    return {
+      success: !!response.data.success,
+      message: response.data.message,
+    };
   } catch (error) {
-    console.error('Create password error:', error);
+    console.error(
+      'Create password error:',
+      error.response?.data || error.message,
+    );
+
     return {
       success: false,
       message: error.response?.data?.message || error.message,
@@ -334,85 +384,143 @@ export const createPassword = async (userId, password) => {
   }
 };
 
-/**
- * Upload Image to Cloudinary
- * @param {object} file - File object with uri, type, name
- * Returns: { success, imageUrl, message }
- */
-export const uploadImage = async file => {
+// ==========================================
+// COMMON FILE UPLOAD FUNCTION
+// ==========================================
+
+const uploadFile = async (file, fieldName, endpoint, extraData = {}) => {
   try {
-    // For React Native, we need to be careful with FormData
-    const formData = new FormData();
-
-    // Append file with proper structure for React Native
-    formData.append('file', {
-      uri: file.uri,
-      type: file.type || 'image/jpeg',
-      name: file.name || `image-${Date.now()}.jpg`,
-    });
-
-    console.log('📤 Starting upload:', {
-      name: file.name,
-      type: file.type,
-      uri: file.uri.substring(0, 50) + '...',
-    });
-
-    // Create a special instance for upload
-    const uploadInstance = axios.create({
-      baseURL:
-        Platform.OS === 'android'
-          ? 'http://10.0.2.2:9001/api/v1'
-          : 'http://192.168.1.6:9001/api/v1',
-      timeout: 30000,
-    });
-
-    // Add auth token to upload request
-    uploadInstance.interceptors.request.use(
-      async config => {
-        try {
-          const token = await AsyncStorage.getItem('authToken');
-          if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-          }
-        } catch (err) {
-          console.log('Token fetch error:', err);
-        }
-        return config;
-      },
-      error => Promise.reject(error),
-    );
-
-    // Don't manually set Content-Type for FormData - let axios handle it
-    const response = await uploadInstance.post('/upload/uploadImage', formData);
-
-    console.log('📤 Upload response:', response.data);
-
-    if (response.data.success && response.data.data?.imageUrl) {
+    if (!file?.uri) {
       return {
-        success: true,
-        imageUrl: response.data.data.imageUrl,
-        message: response.data.message || 'Image uploaded successfully',
+        success: false,
+        message: 'File URI is missing',
       };
     }
+
+    const formData = new FormData();
+
+    formData.append(fieldName, {
+      uri: file.uri,
+      type: file.type || 'application/octet-stream',
+      name: file.name || `upload-${Date.now()}`,
+    });
+
+    Object.entries(extraData).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        formData.append(key, String(value));
+      }
+    });
+
+    console.log(`Uploading ${fieldName}:`, file.name || file.uri);
+
+    const response = await uploadApi.post(endpoint, formData, {
+      timeout: 120000,
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+
+    console.log('Upload response:', response.data);
+
+    if (response.data.success) {
+      return {
+        success: true,
+        data: response.data.data,
+        imageUrl:
+          response.data.data?.imageUrl || response.data.data?.url || null,
+        publicId: response.data.data?.publicId || null,
+        message: response.data.message || 'Upload successful',
+      };
+    }
+
     return {
       success: false,
       message: response.data.message || 'Upload failed',
     };
   } catch (error) {
-    console.error('❌ Upload error - Message:', error.message);
-    if (error.response) {
-      console.error('   Response data:', error.response.data);
-      console.error('   Response status:', error.response.status);
-    } else if (error.request) {
-      console.error('   No response received - Network error');
-      console.error('   Request URL:', error.config?.url);
-      console.error('   Request method:', error.config?.method);
-    }
+    console.error(
+      `Upload error (${endpoint}):`,
+      error.response?.data || error.message,
+    );
 
     return {
       success: false,
       message:
-        error.response?.data?.message || error.message || 'Upload failed',
+        error.response?.data?.message || error.message || 'File upload failed',
+    };
+  }
+};
+
+// ==========================================
+// UPLOAD IMAGE
+// POST /api/v1/upload/uploadImage
+// FIELD: image
+// ==========================================
+
+export const uploadImage = async file => {
+  return uploadFile(file, 'image', '/uploadImage');
+};
+
+// ==========================================
+// UPLOAD DOCUMENT
+// POST /api/v1/upload/uploadDocument
+// FIELD: document
+// ==========================================
+
+export const uploadDocument = async file => {
+  return uploadFile(file, 'document', '/uploadDocument');
+};
+
+// ==========================================
+// UPLOAD VIDEO
+// POST /api/v1/upload/uploadVideo
+// FIELD: video
+// ==========================================
+
+export const uploadVideo = async file => {
+  return uploadFile(file, 'video', '/uploadVideo');
+};
+
+// ==========================================
+// UPLOAD PHOTO
+// POST /api/v1/upload/uploadPhoto
+// FIELD: photo
+// ==========================================
+
+export const uploadPhoto = async (file, folder = 'trips') => {
+  return uploadFile(file, 'photo', '/uploadPhoto', {
+    folder,
+  });
+};
+
+// ==========================================
+// DELETE CLOUDINARY FILE
+// DELETE /api/v1/upload/:publicId
+// ==========================================
+
+export const deleteUploadedFile = async publicId => {
+  try {
+    if (!publicId) {
+      return {
+        success: false,
+        message: 'Public ID is required',
+      };
+    }
+
+    const response = await uploadApi.delete(`/${encodeURIComponent(publicId)}`);
+
+    return {
+      success: !!response.data.success,
+      data: response.data.data,
+      message: response.data.message || 'Delete successful',
+    };
+  } catch (error) {
+    console.error('Delete file error:', error.response?.data || error.message);
+
+    return {
+      success: false,
+      message:
+        error.response?.data?.message || error.message || 'Delete failed',
     };
   }
 };

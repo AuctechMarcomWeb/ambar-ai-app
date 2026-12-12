@@ -41,7 +41,6 @@ export const uploadVehicleImages = async (vehicleImages) => {
       {
         headers: {
           Authorization: `Bearer ${_cachedToken}`,
-          'Content-Type': 'multipart/form-data',
         },
         timeout: 30000,
       }

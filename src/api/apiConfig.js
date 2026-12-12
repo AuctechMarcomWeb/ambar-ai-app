@@ -22,11 +22,11 @@ export const preloadToken = async () => {
   } catch (_) {}
 };
 
-export const createAxiosInstance = (endpoint = '') => {
+export const createAxiosInstance = (endpoint = '', options = {}) => {
   const instance = axios.create({
     baseURL: `${BASE_URL}/${endpoint}`,
     timeout: 15000,
-    headers: {
+    headers: options.skipDefaultContentType ? {} : {
       'Content-Type': 'application/json',
     },
   });

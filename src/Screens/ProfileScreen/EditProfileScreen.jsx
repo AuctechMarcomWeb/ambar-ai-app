@@ -70,7 +70,7 @@ const EditProfileScreen = ({ route, navigation }) => {
 
   const handleBack = closeEdit;
 
-  const pickPhoto = type => {
+  const pickPhoto = async type => {
     setPhotoModal(false);
     try {
       const picker = require('react-native-image-picker');
@@ -80,6 +80,19 @@ const EditProfileScreen = ({ route, navigation }) => {
       if (typeof fn !== 'function') {
         Alert.alert('Photo', 'Image picker available nahi hai.');
         return;
+      }
+
+      if (type === 'camera') {
+        // Manifest declares CAMERA, so request it at runtime before launchCamera
+        const { PermissionsAndroid } = require('react-native');
+        const granted = await PermissionsAndroid.request('android.permission.CAMERA');
+        if (granted !== 'granted') {
+          Alert.alert(
+            'Camera Permission',
+            'Camera permission denied. Please enable it in Settings.',
+          );
+          return;
+        }
       }
 
       fn(

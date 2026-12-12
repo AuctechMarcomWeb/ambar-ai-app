@@ -38,8 +38,9 @@ const STEPS = [
   {
     key: 'factory_arrived',
     label: 'Arrived at Factory',
-    sub: 'Confirm arrival at factory gate',
+    sub: 'Capture arrival photo at factory gate',
     icon: 'factory',
+    needPhoto: true,
     doneMsg: 'Factory arrival updated.',
   },
   {
@@ -217,7 +218,7 @@ const DriverDashboardScreen = ({ navigation }) => {
     return 'Waiting for next step clearance.';
   }, [activeStep, isCompleted, activeTrip?.status]);
 
-  const handleArrivedAtFactory = async () => {
+  const handleArrivedAtFactory = async (photoUrl = null) => {
     const vehicleId =
       activeTrip?.vehicleId ||
       user?.assignedVehicleDetails?.id ||
@@ -237,6 +238,7 @@ const DriverDashboardScreen = ({ navigation }) => {
     try {
       const res = await arrivedAtFactory({
         vehicleId,
+        ...(photoUrl ? { arrivedAtFactoryPhoto: photoUrl } : {}),
         note: 'Arrived at factory gate',
       });
 
@@ -303,11 +305,6 @@ const DriverDashboardScreen = ({ navigation }) => {
       return;
     }
 
-    if (activeStep.key === 'factory_arrived') {
-      await handleArrivedAtFactory();
-      return;
-    }
-
     if (activeStep.driverAction) {
       await triggerDriverAction(activeStep.driverAction);
     }
@@ -322,6 +319,21 @@ const DriverDashboardScreen = ({ navigation }) => {
       if (typeof fn !== 'function') {
         Alert.alert('Photo', 'Image picker available nahi hai.');
         return;
+      }
+
+      if (type === 'camera') {
+        // Manifest declares CAMERA, so request it at runtime before launchCamera
+        const { PermissionsAndroid } = require('react-native');
+        const granted = await PermissionsAndroid.request(
+          'android.permission.CAMERA',
+        );
+        if (granted !== 'granted') {
+          Alert.alert(
+            'Camera Permission',
+            'Camera permission denied. Please enable it in Settings.',
+          );
+          return;
+        }
       }
 
       const response = await fn({ mediaType: 'photo', quality: 0.7 });
@@ -351,59 +363,75 @@ const DriverDashboardScreen = ({ navigation }) => {
     if (submitting) return;
 
     if (!unloadPhoto) {
-      Alert.alert(
-        'Photo Required',
-        'Please capture or select an unloading photo.',
-      );
+      Alert.alert('Photo Required', 'Please capture or select a photo.');
       return;
     }
 
     if (!isImageUri(unloadPhoto)) {
-      Alert.alert(
-        'Photo Required',
-        'Please capture or select a valid unloading photo.',
-      );
+      Alert.alert('Invalid Photo', 'Please select a valid image.');
       return;
     }
 
-    const selectedUri = unloadPhoto;
-    setPhotoModal(false);
     setSubmitting(true);
 
     try {
-      let photoUrl = selectedUri;
+      let photoUrl = unloadPhoto;
 
-      if (!/^https?:\/\//i.test(selectedUri)) {
-        const upload = await uploadImage(buildPhotoFile(selectedUri));
+      // Local image ko Cloudinary par upload karo
+      if (!/^https?:\/\//i.test(unloadPhoto)) {
+        const file = buildPhotoFile(unloadPhoto);
 
-        if (!upload?.success || !upload.imageUrl) {
+        const upload = await uploadImage(file);
+
+        if (!upload?.success || !upload?.imageUrl) {
           Alert.alert(
             'Photo Upload Failed',
-            upload?.message || 'Could not upload unloading photo.',
+            upload?.message || 'Could not upload photo.',
           );
-          setPhotoModal(true);
           return;
         }
 
         photoUrl = upload.imageUrl;
+
+        console.log('Cloudinary Image URL:', photoUrl);
       }
 
-      const completed = await triggerDriverAction('UNLOADING_COMPLETE', {
-        photoUrl,
-        note: 'Unloading completed',
-      });
+      // Factory Arrival
+      if (activeStep?.key === 'factory_arrived') {
+        setPhotoModal(false);
 
-      if (completed) {
+        await handleArrivedAtFactory(photoUrl);
+
         setUnloadPhoto('');
-      } else {
-        setPhotoModal(true);
+        return;
       }
-    } catch (error) {
+
+      // Unloading Complete
+      if (activeStep?.key === 'unloading_done') {
+        setPhotoModal(false);
+
+        const completed = await triggerDriverAction('UNLOADING_COMPLETE', {
+          photoUrl,
+          note: 'Unloading completed',
+        });
+
+        if (completed) {
+          setUnloadPhoto('');
+        } else {
+          setPhotoModal(true);
+        }
+
+        return;
+      }
+
       Alert.alert(
-        'Photo Upload Failed',
-        error?.message || 'Could not upload unloading photo.',
+        'Invalid Step',
+        'Photo upload is not available for this trip step.',
       );
-      setPhotoModal(true);
+    } catch (error) {
+      console.error('Confirm unloading error:', error);
+
+      Alert.alert('Upload Failed', error?.message || 'Something went wrong.');
     } finally {
       setSubmitting(false);
     }
@@ -682,7 +710,7 @@ const DriverDashboardScreen = ({ navigation }) => {
         </View>
       </ScrollView>
 
-      {/* Unloading Photo Modal */}
+      {/* Photo Modal */}
       <Modal
         visible={photoModal}
         transparent={true}
@@ -697,7 +725,11 @@ const DriverDashboardScreen = ({ navigation }) => {
                 size={20}
                 color={Colors.primary}
               />
-              <Text style={styles.modalTitle}>Unloading Photo Proof</Text>
+              <Text style={styles.modalTitle}>
+                {activeStep?.key === 'factory_arrived'
+                  ? 'Factory Arrival Photo'
+                  : 'Unloading Photo Proof'}
+              </Text>
             </View>
 
             <View style={styles.photoRow}>
@@ -713,17 +745,19 @@ const DriverDashboardScreen = ({ navigation }) => {
                 <Text style={styles.photoPickText}>Take Photo</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={() => pickPhoto('gallery')}
-                style={styles.photoPickBtn}
-              >
-                <MaterialCommunityIcons
-                  name="image-outline"
-                  size={20}
-                  color={Colors.primary}
-                />
-                <Text style={styles.photoPickText}>Gallery</Text>
-              </TouchableOpacity>
+              {activeStep?.key !== 'factory_arrived' && (
+                <TouchableOpacity
+                  onPress={() => pickPhoto('gallery')}
+                  style={styles.photoPickBtn}
+                >
+                  <MaterialCommunityIcons
+                    name="image-outline"
+                    size={20}
+                    color={Colors.primary}
+                  />
+                  <Text style={styles.photoPickText}>Gallery</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {unloadPhoto ? (
@@ -758,14 +792,22 @@ const DriverDashboardScreen = ({ navigation }) => {
 
             <TouchableOpacity
               onPress={confirmUnloading}
+              disabled={submitting}
               style={styles.savePhotoBtn}
+              activeOpacity={0.85}
             >
               <MaterialCommunityIcons
                 name="check-circle-outline"
                 size={18}
                 color={Colors.textInverse}
               />
-              <Text style={styles.savePhotoText}>Complete Unloading</Text>
+              <Text style={styles.savePhotoText}>
+                {submitting
+                  ? 'Updating...'
+                  : activeStep?.key === 'factory_arrived'
+                  ? 'Complete Arrival'
+                  : 'Complete Unloading'}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
