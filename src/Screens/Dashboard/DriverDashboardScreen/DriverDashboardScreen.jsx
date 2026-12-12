@@ -1,28 +1,31 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
+  RefreshControl,
   TouchableOpacity,
   StyleSheet,
   Alert,
   Image,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import {
-  driverArrived,
-  driverAction,
-} from '../../../redux/slice/workflowSlice';
-import { ROLE_LABEL, isOpen, ownerOf, stageOf } from '../../../utils/workflow';
+  arrivedAtFactory,
+  updateDriverStatus,
+  getMyActiveTrip,
+} from '../../../api/trips';
+import { uploadImage } from '../../../api/auth';
 
 import Colors from '../../../themes/colors';
 import DashboardHeader from '../../../components/DashboardHeader/DashboardHeader';
 import BottomNav from '../../../components/BottomNav/BottomNav';
 
-const TRIP_DATA = {
+const FALLBACK_TRIP = {
   vehicleNumber: 'UP32 CN 4418',
   driverName: 'Rajesh Kumar',
   customerName: 'Acme Construction',
@@ -42,22 +45,31 @@ const STEPS = [
   {
     key: 'maal_loaded',
     label: 'Material Loaded',
-    sub: 'Updated by Dispatch Manager',
+    sub: 'Updated by Gate-In / Dispatch Manager',
     icon: 'package-variant-closed',
-    auto: true, // no driver button – Dispatch marks loading complete
+    auto: true,
   },
   {
     key: 'gate_out',
     label: 'Gate Out (Exit)',
-    sub: 'Updated by Gate Security',
+    sub: 'Updated after Bill & Gate Security exit',
     icon: 'logout-variant',
-    auto: true, // no driver button – Gateman confirms exit
+    auto: true,
+  },
+  {
+    key: 'in_transit',
+    label: 'Start Transit',
+    sub: 'Confirm trip started toward customer',
+    icon: 'truck-delivery-outline',
+    driverAction: 'IN_TRANSIT',
+    doneMsg: 'You are now in transit.',
   },
   {
     key: 'reached_customer',
     label: 'Reached Customer',
     sub: 'Confirm arrival at customer site',
     icon: 'map-marker-check-outline',
+    driverAction: 'ARRIVED_AT_CUSTOMER',
     doneMsg: 'Customer arrival updated.',
   },
   {
@@ -65,6 +77,7 @@ const STEPS = [
     label: 'Unloading Photo & Done',
     sub: 'Attach unloading photo and mark done',
     icon: 'camera-plus-outline',
+    driverAction: 'UNLOADING_COMPLETE',
     needPhoto: true,
   },
   {
@@ -72,33 +85,89 @@ const STEPS = [
     label: 'Departed from Site',
     sub: 'Confirm departure from customer site',
     icon: 'truck-fast-outline',
-    doneMsg: 'Site departure updated.',
+    driverAction: 'RETURN_TO_FACTORY',
+    doneMsg: 'Return to factory started.',
+  },
+  {
+    key: 'return_factory',
+    label: 'Returned to Factory',
+    sub: 'Confirm return arrival at factory',
+    icon: 'home-export-outline',
+    driverAction: 'ARRIVED_AT_FACTORY_FINAL',
+    doneMsg: 'Trip completed successfully.',
   },
 ];
 
+const STATUS_TO_STEP_INDEX = {
+  ARRIVED_AT_FACTORY: 1,
+  GATE_IN_COMPLETE: 1,
+  TRIP_ASSIGNED: 1,
+  LOADING_COMPLETE: 2,
+  BILL_GENERATED: 2,
+  GATE_OUT_COMPLETE: 3,
+  IN_TRANSIT: 4,
+  ARRIVED_AT_CUSTOMER: 5,
+  UNLOADING_COMPLETE: 6,
+  RETURN_TO_FACTORY: 7,
+  TRIP_COMPLETE: STEPS.length,
+};
+
+const isImageUri = value =>
+  typeof value === 'string' &&
+  (value.startsWith('file://') ||
+    value.startsWith('content://') ||
+    value.startsWith('http://') ||
+    value.startsWith('https://'));
+
+const buildPhotoFile = uri => {
+  const fileName = uri.split('/').pop() || `unload_${Date.now()}.jpg`;
+  const ext = fileName.split('.').pop()?.toLowerCase();
+  const mimeType =
+    ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+
+  return {
+    uri,
+    name: fileName,
+    type: mimeType,
+  };
+};
+
 const DriverDashboardScreen = ({ navigation }) => {
-  const dispatch = useDispatch();
   const { user } = useSelector(state => state.user || {});
-  const { trips, vehicles } = useSelector(state => state.workflow);
+  const [activeTrip, setActiveTrip] = useState(null);
+  const [loadingTrip, setLoadingTrip] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [photoModal, setPhotoModal] = useState(false);
   const [unloadPhoto, setUnloadPhoto] = useState('');
 
-  // Trip & factory movement for this vehicle (live from store)
-  const trip = useMemo(
-    () => trips.find(t => t.no === TRIP_DATA.vehicleNumber),
-    [trips],
-  );
-  const factoryV = trip?.vid ? vehicles.find(v => v.id === trip.vid) : null;
+  const fetchActiveTrip = useCallback(async ({ isRefresh = false } = {}) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoadingTrip(true);
+    }
 
-  // 0 Arrived • 1 Loaded (Dispatch) • 2 Gate out (Gateman) • 3 Reached • 4 Unloaded • 5 Departed • 6 Done
-  const stepIndex =
-    !trip || trip.st === 0
-      ? 0
-      : trip.st <= 2
-      ? factoryV && factoryV.st >= 2
-        ? 2
-        : 1
-      : trip.st;
+    const res = await getMyActiveTrip();
+    if (res.success) {
+      setActiveTrip(res.data || null);
+    } else if (!isRefresh) {
+      Alert.alert('Error', res.message || 'Could not load active trip.');
+    }
+
+    setLoadingTrip(false);
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    fetchActiveTrip();
+  }, [fetchActiveTrip]);
+
+  const stepIndex = useMemo(() => {
+    if (!activeTrip || !activeTrip.status) return 0;
+    const mapped = STATUS_TO_STEP_INDEX[activeTrip.status];
+    return typeof mapped === 'number' ? mapped : 0;
+  }, [activeTrip]);
 
   const isCompleted = stepIndex >= STEPS.length;
   const activeStep = STEPS[Math.min(stepIndex, STEPS.length - 1)];
@@ -106,77 +175,181 @@ const DriverDashboardScreen = ({ navigation }) => {
     (Math.min(stepIndex, STEPS.length) / STEPS.length) * 100,
   );
 
-  // Message shown while waiting for Dispatch / Gateman (no button)
-  const waitingText = (() => {
-    if (!activeStep.auto || isCompleted) return '';
-    if (trip?.st === 1) {
-      return 'Waiting at gate – Gate Security will allow you inside.';
-    }
-    if (!factoryV) return 'Inside factory.';
-    const owner = isOpen(factoryV) ? ROLE_LABEL[ownerOf(factoryV)] : '';
-    return stepIndex === 1
-      ? `Inside factory • ${stageOf(factoryV)}${
-          owner ? ` (${owner})` : ''
-        }. Dispatch Manager will mark loading complete.`
-      : `Loaded ✔ • ${stageOf(factoryV)}${
-          owner ? ` (${owner})` : ''
-        }. Gate Security will mark your exit.`;
-  })();
+  const vehicleNumber =
+    activeTrip?.vehicleRegNo ||
+    activeTrip?.vehicle?.registrationNumber ||
+    FALLBACK_TRIP.vehicleNumber;
 
-  const handleMainButton = () => {
-    if (isCompleted || activeStep.auto) return;
+  const loadedQuantityText = activeTrip?.actualQuantity
+    ? `${activeTrip.actualQuantity} ${activeTrip.unit || ''}`.trim()
+    : activeTrip?.quantity
+    ? `${activeTrip.quantity} ${activeTrip.unit || ''}`.trim()
+    : FALLBACK_TRIP.loadedQuantity;
+
+  const materialText =
+    activeTrip?.actualMaterial ||
+    activeTrip?.materialDescription ||
+    FALLBACK_TRIP.materialName;
+
+  const customerText =
+    activeTrip?.customer?.partyName || FALLBACK_TRIP.customerName;
+
+  const locationText =
+    activeTrip?.deliveryLocation || FALLBACK_TRIP.customerLocation;
+
+  const waitingText = useMemo(() => {
+    if (!activeStep?.auto || isCompleted) return '';
+    if (activeTrip?.status === 'ARRIVED_AT_FACTORY') {
+      return 'Waiting at gate – Gate Security will mark Gate-In.';
+    }
+    if (
+      activeTrip?.status === 'GATE_IN_COMPLETE' ||
+      activeTrip?.status === 'TRIP_ASSIGNED'
+    ) {
+      return 'Inside factory – Dispatch Manager will complete material loading.';
+    }
+    if (
+      activeTrip?.status === 'LOADING_COMPLETE' ||
+      activeTrip?.status === 'BILL_GENERATED'
+    ) {
+      return 'Loaded ✔ – Waiting for Bill / Gate-Out exit clearance.';
+    }
+    return 'Waiting for next step clearance.';
+  }, [activeStep, isCompleted, activeTrip?.status]);
+
+  const handleArrivedAtFactory = async () => {
+    const vehicleId =
+      activeTrip?.vehicleId ||
+      user?.assignedVehicleDetails?.id ||
+      user?.assignedVehicleId ||
+      user?.vehicleId ||
+      null;
+
+    if (!vehicleId) {
+      Alert.alert(
+        'Vehicle Missing',
+        'No vehicle assigned to your account. Please contact transport manager.',
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await arrivedAtFactory({
+        vehicleId,
+        note: 'Arrived at factory gate',
+      });
+
+      if (!res.success) {
+        Alert.alert(
+          'Update Failed',
+          res.message || 'Could not update factory arrival.',
+        );
+        return;
+      }
+
+      setActiveTrip(res.data || null);
+      Alert.alert('Status Updated', res.message || 'Factory arrival updated.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const triggerDriverAction = async (action, extraPayload = {}) => {
+    if (!activeTrip?.id) {
+      Alert.alert('No Active Trip', 'Start a trip first.');
+      return false;
+    }
+
+    const photoUrl = extraPayload.photoUrl || extraPayload.photo || null;
+
+    const payload = {
+      tripId: activeTrip.id,
+      action,
+      ...(photoUrl ? { photo: photoUrl } : {}),
+      ...(extraPayload.note ? { note: extraPayload.note } : {}),
+    };
+
+    setSubmitting(true);
+    try {
+      const res = await updateDriverStatus(payload);
+
+      if (!res.success) {
+        Alert.alert('Update Failed', res.message || 'Trip update failed.');
+        return false;
+      }
+
+      if (res.data?.status === 'TRIP_COMPLETE') {
+        setActiveTrip(null);
+      } else if (res.data) {
+        setActiveTrip(res.data);
+      } else {
+        await fetchActiveTrip({ isRefresh: true });
+      }
+
+      Alert.alert('Status Updated', res.message || 'Trip status updated.');
+      return true;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleMainButton = async () => {
+    if (submitting || isCompleted || activeStep?.auto) return;
 
     if (activeStep.needPhoto) {
+      setUnloadPhoto('');
       setPhotoModal(true);
       return;
     }
 
-    // Arrived at Factory → Gate Security dashboard gets the driver in "Arrived at Factory"
     if (activeStep.key === 'factory_arrived') {
-      dispatch(
-        driverArrived({
-          no: TRIP_DATA.vehicleNumber,
-          driver: user?.name || TRIP_DATA.driverName,
-          mobile: user?.mobile || user?.phone || '',
-          cu: TRIP_DATA.customerName,
-          dest: TRIP_DATA.customerLocation,
-          cat: 'Outward',
-        }),
-      );
-      Alert.alert('Status Updated', 'Factory arrival sent to Gate Security.');
+      await handleArrivedAtFactory();
       return;
     }
 
-    // Reached customer / Departed from site → Transport Manager & Director notified
-    if (trip) dispatch(driverAction({ id: trip.id, user: user?.name }));
-    Alert.alert(
-      activeStep.key === 'left_site' ? 'Trip Completed' : 'Status Updated',
-      activeStep.doneMsg,
-    );
+    if (activeStep.driverAction) {
+      await triggerDriverAction(activeStep.driverAction);
+    }
   };
 
   const pickPhoto = async type => {
     try {
       const picker = require('react-native-image-picker');
       const fn =
-        type === 'camera' ? picker.launchCamera : picker.launchImageLibrary;
+        type === 'camera' ? picker?.launchCamera : picker?.launchImageLibrary;
 
-      if (typeof fn === 'function') {
-        fn({ mediaType: 'photo', quality: 0.7 }, res => {
-          if (res?.didCancel || res?.errorCode) return;
-          const uri = res?.assets?.[0]?.uri;
-          if (uri) setUnloadPhoto(uri);
-        });
+      if (typeof fn !== 'function') {
+        Alert.alert('Photo', 'Image picker available nahi hai.');
         return;
       }
-    } catch (e) {
-      // Fallback when image picker is not linked
-    }
 
-    setUnloadPhoto(`unload_photo_${Date.now()}.jpg`);
+      const response = await fn({ mediaType: 'photo', quality: 0.7 });
+
+      if (response?.didCancel) return;
+      if (response?.errorCode) {
+        Alert.alert(
+          'Photo',
+          response?.errorMessage || 'Photo select nahi ho paya.',
+        );
+        return;
+      }
+
+      const uri = response?.assets?.[0]?.uri;
+      if (uri) {
+        setUnloadPhoto(uri);
+      } else {
+        Alert.alert('Photo', 'Photo select nahi ho paya.');
+      }
+    } catch (error) {
+      console.warn('Image picker error:', error?.message);
+      Alert.alert('Photo', 'Camera/Gallery open nahi ho paya.');
+    }
   };
 
-  const confirmUnloading = () => {
+  const confirmUnloading = async () => {
+    if (submitting) return;
+
     if (!unloadPhoto) {
       Alert.alert(
         'Photo Required',
@@ -184,9 +357,61 @@ const DriverDashboardScreen = ({ navigation }) => {
       );
       return;
     }
+
+    if (!isImageUri(unloadPhoto)) {
+      Alert.alert(
+        'Photo Required',
+        'Please capture or select a valid unloading photo.',
+      );
+      return;
+    }
+
+    const selectedUri = unloadPhoto;
     setPhotoModal(false);
-    if (trip) dispatch(driverAction({ id: trip.id, user: user?.name }));
-    Alert.alert('Unloading Saved', 'Unloading photo and status updated.');
+    setSubmitting(true);
+
+    try {
+      let photoUrl = selectedUri;
+
+      if (!/^https?:\/\//i.test(selectedUri)) {
+        const upload = await uploadImage(buildPhotoFile(selectedUri));
+
+        if (!upload?.success || !upload.imageUrl) {
+          Alert.alert(
+            'Photo Upload Failed',
+            upload?.message || 'Could not upload unloading photo.',
+          );
+          setPhotoModal(true);
+          return;
+        }
+
+        photoUrl = upload.imageUrl;
+      }
+
+      const completed = await triggerDriverAction('UNLOADING_COMPLETE', {
+        photoUrl,
+        note: 'Unloading completed',
+      });
+
+      if (completed) {
+        setUnloadPhoto('');
+      } else {
+        setPhotoModal(true);
+      }
+    } catch (error) {
+      Alert.alert(
+        'Photo Upload Failed',
+        error?.message || 'Could not upload unloading photo.',
+      );
+      setPhotoModal(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const closePhotoModal = () => {
+    setPhotoModal(false);
+    setUnloadPhoto('');
   };
 
   return (
@@ -199,7 +424,7 @@ const DriverDashboardScreen = ({ navigation }) => {
       >
         <DashboardHeader
           userRole="Driver"
-          userName={user?.name || TRIP_DATA.driverName}
+          userName={user?.name || FALLBACK_TRIP.driverName}
           unreadCount={0}
           onMenuPress={() => navigation?.openDrawer?.()}
           onSearchPress={() => navigation?.navigate?.('Search')}
@@ -211,6 +436,13 @@ const DriverDashboardScreen = ({ navigation }) => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchActiveTrip({ isRefresh: true })}
+            colors={[Colors.primary]}
+          />
+        }
       >
         {/* Vehicle & Trip Banner Card */}
         <LinearGradient
@@ -226,7 +458,7 @@ const DriverDashboardScreen = ({ navigation }) => {
                 size={18}
                 color={Colors.textInverse}
               />
-              <Text style={styles.vehicleText}>{TRIP_DATA.vehicleNumber}</Text>
+              <Text style={styles.vehicleText}>{vehicleNumber}</Text>
             </View>
             <View style={styles.loadPill}>
               <MaterialCommunityIcons
@@ -234,11 +466,7 @@ const DriverDashboardScreen = ({ navigation }) => {
                 size={14}
                 color={Colors.primary}
               />
-              <Text style={styles.loadPillText}>
-                {factoryV?.loadedQty
-                  ? `${factoryV.loadedQty} ${factoryV.unit || ''}`
-                  : TRIP_DATA.loadedQuantity}
-              </Text>
+              <Text style={styles.loadPillText}>{loadedQuantityText}</Text>
             </View>
           </View>
 
@@ -249,10 +477,7 @@ const DriverDashboardScreen = ({ navigation }) => {
               color={Colors.textInverse}
             />
             <Text style={styles.heroMaterial} numberOfLines={1}>
-              {factoryV?.loadedMaterial ||
-                factoryV?.material ||
-                TRIP_DATA.materialName}{' '}
-              • {factoryV?.cu || TRIP_DATA.customerName}
+              {materialText} • {customerText}
             </Text>
           </View>
 
@@ -263,7 +488,8 @@ const DriverDashboardScreen = ({ navigation }) => {
               color={Colors.textInverse}
             />
             <Text style={styles.tripLoc} numberOfLines={1}>
-              {TRIP_DATA.customerLocation}
+              {activeTrip?.tripNumber ? `${activeTrip.tripNumber} • ` : ''}
+              {locationText}
             </Text>
           </View>
         </LinearGradient>
@@ -288,48 +514,67 @@ const DriverDashboardScreen = ({ navigation }) => {
             <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
           </View>
 
-          <Text style={styles.currentTitle}>
-            {isCompleted ? 'Trip cycle completed' : activeStep.sub}
-          </Text>
-
-          {!isCompleted && activeStep.auto && (
-            <View style={styles.waitBox}>
-              <MaterialCommunityIcons
-                name="timer-sand"
-                size={20}
-                color={Colors.warning}
-              />
-              <Text style={styles.waitText}>{waitingText}</Text>
+          {loadingTrip ? (
+            <View style={styles.loaderRow}>
+              <ActivityIndicator size="small" color={Colors.primary} />
+              <Text style={styles.loaderText}>Loading active trip...</Text>
             </View>
-          )}
+          ) : (
+            <>
+              <Text style={styles.currentTitle}>
+                {isCompleted ? 'Trip cycle completed' : activeStep.sub}
+              </Text>
 
-          {!isCompleted && !activeStep.auto && (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleMainButton}
-              style={styles.bigBtnWrap}
-            >
-              <LinearGradient
-                colors={Colors.gradients.green}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.bigBtn}
-              >
-                <View style={styles.btnIconCircle}>
+              {!isCompleted && activeStep.auto && (
+                <View style={styles.waitBox}>
                   <MaterialCommunityIcons
-                    name={activeStep.icon}
-                    size={22}
-                    color={Colors.textInverse}
+                    name="timer-sand"
+                    size={20}
+                    color={Colors.warning}
                   />
+                  <Text style={styles.waitText}>{waitingText}</Text>
                 </View>
-                <Text style={styles.bigBtnText}>{activeStep.label}</Text>
-                <MaterialCommunityIcons
-                  name="arrow-right-circle-outline"
-                  size={22}
-                  color={Colors.textInverse}
-                />
-              </LinearGradient>
-            </TouchableOpacity>
+              )}
+
+              {!isCompleted && !activeStep.auto && (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={submitting}
+                  onPress={handleMainButton}
+                  style={styles.bigBtnWrap}
+                >
+                  <LinearGradient
+                    colors={Colors.gradients.green}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.bigBtn}
+                  >
+                    <View style={styles.btnIconCircle}>
+                      {submitting ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={Colors.textInverse}
+                        />
+                      ) : (
+                        <MaterialCommunityIcons
+                          name={activeStep.icon}
+                          size={22}
+                          color={Colors.textInverse}
+                        />
+                      )}
+                    </View>
+                    <Text style={styles.bigBtnText}>
+                      {submitting ? 'Updating...' : activeStep.label}
+                    </Text>
+                    <MaterialCommunityIcons
+                      name="arrow-right-circle-outline"
+                      size={22}
+                      color={Colors.textInverse}
+                    />
+                  </LinearGradient>
+                </TouchableOpacity>
+              )}
+            </>
           )}
         </View>
 
@@ -442,7 +687,7 @@ const DriverDashboardScreen = ({ navigation }) => {
         visible={photoModal}
         transparent={true}
         animationType="slide"
-        onRequestClose={() => setPhotoModal(false)}
+        onRequestClose={closePhotoModal}
       >
         <View style={styles.modalBg}>
           <View style={styles.modalBox}>
@@ -482,7 +727,13 @@ const DriverDashboardScreen = ({ navigation }) => {
             </View>
 
             {unloadPhoto ? (
-              unloadPhoto.startsWith('unload_photo_') ? (
+              isImageUri(unloadPhoto) ? (
+                <Image
+                  source={{ uri: unloadPhoto }}
+                  style={styles.photoPreview}
+                  resizeMode="cover"
+                />
+              ) : (
                 <View style={styles.photoNameRow}>
                   <MaterialCommunityIcons
                     name="file-image-check-outline"
@@ -493,12 +744,6 @@ const DriverDashboardScreen = ({ navigation }) => {
                     {unloadPhoto}
                   </Text>
                 </View>
-              ) : (
-                <Image
-                  source={{ uri: unloadPhoto }}
-                  style={styles.photoPreview}
-                  resizeMode="cover"
-                />
               )
             ) : (
               <View style={styles.noPhotoBox}>
@@ -524,7 +769,7 @@ const DriverDashboardScreen = ({ navigation }) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              onPress={() => setPhotoModal(false)}
+              onPress={closePhotoModal}
               style={styles.cancelBtn}
             >
               <Text style={styles.cancelText}>Cancel</Text>
@@ -667,6 +912,17 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 999,
     backgroundColor: Colors.primary,
+  },
+  loaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  loaderText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   currentTitle: {
     fontSize: 15,

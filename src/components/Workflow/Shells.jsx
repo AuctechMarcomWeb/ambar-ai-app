@@ -13,13 +13,18 @@ import { checkEscalations } from '../../redux/slice/workflowSlice';
 import { navigateTo } from '../../navigation/navigationRef';
 
 // Dashboard layout: navy header with live bell count, scroll body, role-based bottom nav.
-export const DashboardShell = ({ navigation, active, children }) => {
+export const DashboardShell = ({ navigation, active, children, onRefresh }) => {
   const { myNotifications } = useWorkflow();
   const [refreshing, setRefreshing] = useState(false);
 
-  const onRefresh = () => {
+  const handleRefresh = async () => {
+    if (!onRefresh) return;
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 500);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -37,7 +42,7 @@ export const DashboardShell = ({ navigation, active, children }) => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[Colors.primary]} />}
       >
         {children}
       </ScrollView>

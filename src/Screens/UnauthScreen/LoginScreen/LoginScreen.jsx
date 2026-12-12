@@ -81,6 +81,7 @@ const LoginScreen = ({ navigation }) => {
         navigation.navigate('OtpScreen', {
           phoneNumber,
           challengeId: response.challengeId || '',
+          otp: response.otp || '',
         });
       } else {
         setError(response.message || 'Could not send OTP. Please try again.');

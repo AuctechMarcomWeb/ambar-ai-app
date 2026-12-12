@@ -43,6 +43,7 @@ const OtpScreen = ({ navigation, route }) => {
   const [notice, setNotice] = useState('');
   const [focused, setFocused] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
+  const [devOtp, setDevOtp] = useState(route?.params?.otp || '');
 
   const isBusy = loading || resendLoading;
 
@@ -89,6 +90,7 @@ const OtpScreen = ({ navigation, route }) => {
       if (response.success) {
         setChallengeId(response.challengeId || challengeId);
         setOtp('');
+        setDevOtp(response.otp || '');
         setNotice('A new code has been sent to your mobile number.');
         setSecondsLeft(RESEND_SECONDS);
         openKeyboard();
@@ -206,6 +208,13 @@ const OtpScreen = ({ navigation, route }) => {
               <Text style={styles.link}>Change</Text>
             </TouchableOpacity>
           </View>
+
+          {devOtp ? (
+            <View style={styles.devOtpBox}>
+              <Text style={styles.devOtpLabel}>Dev OTP</Text>
+              <Text style={styles.devOtpValue}>{devOtp}</Text>
+            </View>
+          ) : null}
 
           <Pressable
             style={styles.otpRow}
@@ -350,6 +359,32 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily?.semiBold,
     fontWeight: '600',
     color: colors.accent,
+  },
+  devOtpBox: {
+    alignSelf: 'center',
+    marginTop: 16,
+    marginBottom: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  devOtpLabel: {
+    fontSize: 12,
+    fontFamily: FontFamily?.medium,
+    color: '#92400E',
+    marginRight: 8,
+  },
+  devOtpValue: {
+    fontSize: 16,
+    fontFamily: FontFamily?.bold,
+    fontWeight: '700',
+    color: '#92400E',
+    letterSpacing: 2,
   },
   otpRow: { flexDirection: 'row', justifyContent: 'center' },
   otpBox: {

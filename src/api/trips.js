@@ -1,0 +1,186 @@
+import { createAxiosInstance } from './apiConfig';
+
+// Backend: ambar-ai-backend/routes/trip.routes.js → /api/v1/trips
+const tripApi = createAxiosInstance('trips');
+
+/**
+ * Normalizes a successful Axios response into a predictable shape.
+ */
+const normalizeResponse = response => {
+  const body = response?.data || {};
+  return {
+    success: body.success !== false,
+    data: body.data ?? null,
+    message: body.message || '',
+    errors: Array.isArray(body.errors) ? body.errors : [],
+    pagination: body.meta?.pagination ?? body.pagination ?? null,
+    status: response?.status ?? 200,
+  };
+};
+
+/**
+ * Normalizes Axios / network errors into a consistent failure object.
+ */
+const normalizeError = error => ({
+  success: false,
+  data: null,
+  message:
+    error?.response?.data?.message ||
+    error?.message ||
+    'Something went wrong. Please try again.',
+  errors: Array.isArray(error?.response?.data?.errors)
+    ? error.response.data.errors
+    : [],
+  pagination: null,
+  status: error?.response?.status ?? null,
+});
+
+const post = async (path, payload = {}) => {
+  try {
+    const response = await tripApi.post(path, payload);
+    return normalizeResponse(response);
+  } catch (error) {
+    return normalizeError(error);
+  }
+};
+
+const get = async (path, config = {}) => {
+  try {
+    const response = await tripApi.get(path, config);
+    return normalizeResponse(response);
+  } catch (error) {
+    return normalizeError(error);
+  }
+};
+
+/* ── Driver (DRIVER_TRANSPORTER) ────────────────── */
+
+/**
+ * @param {{ vehicleId: string, arrivedAtFactoryPhoto?: string, note?: string }} payload
+ */
+export const arrivedAtFactory = payload => post('/arrived-at-factory', payload);
+
+/**
+ * @param {{
+ *   tripId: string,
+ *   action: 'IN_TRANSIT' | 'ARRIVED_AT_CUSTOMER' | 'UNLOADING_COMPLETE' | 'RETURN_TO_FACTORY' | 'ARRIVED_AT_FACTORY_FINAL',
+ *   photo?: string,
+ *   note?: string
+ * }} payload
+ */
+export const updateDriverStatus = payload => post('/driver-status', payload);
+
+/**
+ * @param {{
+ *   tripId: string,
+ *   amount: number,
+ *   description: string,
+ *   expenseDate: string | Date,
+ *   receiptPhoto?: string
+ * }} payload
+ */
+export const addTripExpense = payload => post('/add-expense', payload);
+
+export const getMyActiveTrip = () => get('/my-active-trip');
+
+/* ── Gate Man (GATE / ADMIN / SUPERADMIN) ───────── */
+
+/**
+ * @param {{
+ *   tripId: string,
+ *   companyId: string,
+ *   customerId: string,
+ *   movementCategory: string,
+ *   gateInPhoto: string,
+ *   note?: string
+ * }} payload
+ */
+export const gateIn = payload => post('/gate-in', payload);
+
+/**
+ * @param {{ tripId: string, note?: string }} payload
+ */
+export const gateOut = payload => post('/gate-out', payload);
+
+/* ── Transport Manager (TRANSPORT_MANAGER / ADMIN / SUPERADMIN) */
+
+/**
+ * @param {{ tripId: string, delayReason: string }} payload
+ */
+export const acknowledgeTripDelay = payload =>
+  post('/acknowledge-delay', payload);
+
+/**
+ * @param {{
+ *   tripId: string,
+ *   deliveryLocation: string,
+ *   dispatchManagerId: string,
+ *   materialDescription: string,
+ *   quantity: number,
+ *   unit: string,
+ *   assignRemark?: string,
+ *   customerId?: string
+ * }} payload
+ */
+export const assignTripToDispatch = payload =>
+  post('/assign-to-dispatch', payload);
+
+/* ── Dispatch Manager (DISPATCH / ADMIN / SUPERADMIN) */
+
+/**
+ * @param {{ tripId: string }} payload
+ */
+export const startTripLoading = payload => post('/start-loading', payload);
+
+/**
+ * @param {{
+ *   tripId: string,
+ *   actualMaterial: string,
+ *   actualQuantity: number,
+ *   unit: string,
+ *   loadingPhoto: string,
+ *   loadingRemark?: string
+ * }} payload
+ */
+export const completeTripLoading = payload =>
+  post('/loading-complete', payload);
+
+/* ── Accounts (HOD / EMPLOYEE / ADMIN / SUPERADMIN) */
+
+/**
+ * @param {{
+ *   tripId: string,
+ *   billNumber: string,
+ *   billPhoto: string,
+ *   billRemark?: string
+ * }} payload
+ */
+export const generateTripBill = payload => post('/generate-bill', payload);
+
+/* ── Common ────────────────────────────────────── */
+
+/**
+ * @param {Record<string, string | number | boolean | undefined>} [params]
+ */
+export const getTrips = (params = {}) => get('/', { params });
+
+/**
+ * @param {string} tripId
+ */
+export const getTripById = tripId => get(`/${tripId}`);
+
+export default {
+  arrivedAtFactory,
+  updateDriverStatus,
+  addTripExpense,
+  getMyActiveTrip,
+  gateIn,
+  gateOut,
+  acknowledgeTripDelay,
+  assignTripToDispatch,
+  startTripLoading,
+  completeTripLoading,
+  generateTripBill,
+  getTrips,
+  getTripById,
+};

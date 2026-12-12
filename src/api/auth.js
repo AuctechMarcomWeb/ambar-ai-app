@@ -57,6 +57,7 @@ export const sendLoginOtp = async identifier => {
       return {
         success: true,
         challengeId: response.data.data?.challengeId,
+        otp: response.data.data?.otp,
         message: response.data.message,
       };
     }
@@ -82,6 +83,7 @@ export const resendLoginOtp = async challengeId => {
       return {
         success: true,
         challengeId: response.data.data?.challengeId,
+        otp: response.data.data?.otp,
         message: response.data.message,
       };
     }
