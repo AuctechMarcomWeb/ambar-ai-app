@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,88 +8,61 @@ import {
   StatusBar,
   TextInput,
   Modal,
+  ActivityIndicator,
+  Alert,
+  Image,
+  RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
-
-const INITIAL_VEHICLES = [
-  {
-    id: '1',
-    number: 'UP32 CN 4418',
-    type: 'Truck',
-    driver: 'Rajesh Kumar',
-    company: 'Printing Press',
-    location: 'Kanpur Main Gate - Unit 1',
-    movementCategory: 'Inward',
-    status: 'inside',
-    statusColor: colors.success,
-  },
-  {
-    id: '2',
-    number: 'MH12 PQ 9021',
-    type: 'Container',
-    driver: 'Amit Singh',
-    company: 'Construction',
-    location: 'Panki Warehouse - Unit 2',
-    movementCategory: 'Inward',
-    status: 'pending',
-    statusColor: colors.warning,
-  },
-  {
-    id: '3',
-    number: 'DL01 GB 5520',
-    type: 'Tempo',
-    driver: 'Suresh Yadav',
-    company: 'Packaging',
-    location: 'Rania Dispatch Yard - Unit 3',
-    movementCategory: 'Outward',
-    status: 'inside',
-    statusColor: colors.success,
-  },
-  {
-    id: '4',
-    number: 'HR55 AK 7781',
-    type: 'Mini Truck',
-    driver: 'Vikram Raj',
-    company: 'Printing Press',
-    location: 'Kanpur Main Gate - Unit 1',
-    movementCategory: 'Others',
-    status: 'pending',
-    statusColor: colors.warning,
-  },
-];
-
-const MASTER_COMPANIES = [
-  { id: 'cmp-1', name: 'Printing Press' },
-  { id: 'cmp-2', name: 'Construction' },
-  { id: 'cmp-3', name: 'Packaging' },
-];
-
-const MASTER_LOCATIONS = [
-  { id: 'loc-1', name: 'Kanpur Main Gate - Unit 1' },
-  { id: 'loc-2', name: 'Panki Warehouse - Unit 2' },
-  { id: 'loc-3', name: 'Rania Dispatch Yard - Unit 3' },
-  { id: 'loc-4', name: 'Lucknow Hub' },
-];
-
-const MOVEMENT_CATEGORIES = [
-  { id: 'mov-1', name: 'Inward' },
-  { id: 'mov-2', name: 'Outward' },
-  { id: 'mov-3', name: 'Others' },
-];
+import { getTrips, gateIn } from '../../../../api/trips';
+import { getCompanies, getCustomers } from '../../../../api/masters';
+import {
+  MOVEMENT_OPTIONS,
+  askForPhoto,
+  movementLabel,
+  tripCompanyName,
+  tripCustomerName,
+  tripDriverName,
+  tripVehicleNumber,
+  tripVehicleType,
+  uploadGatePhoto,
+} from '../../../../utils/gateTrip';
 
 const CATEGORIES = [
   { key: 'registered', label: 'Registered', icon: 'truck-check-outline' },
   { key: 'other', label: 'Add Vehicle', icon: 'account-plus-outline' },
 ];
 
+const MOVEMENT_CATEGORIES = MOVEMENT_OPTIONS;
+
+const toEntryVehicle = trip => ({
+  id: trip.id,
+  trip,
+  tripNumber: trip.tripNumber || '-',
+  number: tripVehicleNumber(trip),
+  type: tripVehicleType(trip),
+  driver: tripDriverName(trip),
+  company: tripCompanyName(trip),
+  location: tripCustomerName(trip),
+  movementCategory: trip.movementCategory || '',
+  status: 'pending',
+  statusColor: colors.warning,
+});
+
 const VehicleEntryScreen = ({ navigation }) => {
-  const [vehicles] = useState(INITIAL_VEHICLES);
+  const [vehicles, setVehicles] = useState([]);
+  const [companies, setCompanies] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [selectedCompanyFilter, setSelectedCompanyFilter] = useState('');
   const [selectedVehicle, setSelectedVehicle] = useState(null);
@@ -98,16 +71,51 @@ const VehicleEntryScreen = ({ navigation }) => {
   // Entry modal states
   const [modalVisible, setModalVisible] = useState(false);
   const [modalVehicle, setModalVehicle] = useState(null);
+  const [modalCompanyId, setModalCompanyId] = useState('');
   const [modalCompany, setModalCompany] = useState('');
-  const [modalLocation, setModalLocation] = useState('');
+  const [modalCustomerId, setModalCustomerId] = useState('');
+  const [modalCustomer, setModalCustomer] = useState('');
   const [modalMovementCategory, setModalMovementCategory] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
 
-  // Picker modal for filter company, modal company, master location, and movement category
+  // Picker modal for filter company, modal company, customer, and movement category
   const [pickerModal, setPickerModal] = useState({
     visible: false,
-    field: null, // 'filterCompany' | 'modalCompany' | 'location' | 'movementCategory'
+    field: null, // 'filterCompany' | 'modalCompany' | 'customer' | 'movementCategory'
     title: '',
   });
+
+  const loadData = useCallback(async () => {
+    const [tripRes, companyRes, customerRes] = await Promise.all([
+      getTrips({ status: 'ARRIVED_AT_FACTORY' }),
+      getCompanies(),
+      getCustomers(),
+    ]);
+
+    if (tripRes.success) {
+      setVehicles(
+        (Array.isArray(tripRes.data) ? tripRes.data : []).map(toEntryVehicle),
+      );
+    } else {
+      Alert.alert('Error', tripRes.message || 'Vehicles load nahi ho paye.');
+    }
+    if (companyRes.success) {
+      setCompanies(Array.isArray(companyRes.data) ? companyRes.data : []);
+    }
+    if (customerRes.success) {
+      setCustomers(Array.isArray(customerRes.data) ? customerRes.data : []);
+    }
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData]),
+  );
 
   const filteredVehicles = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -121,43 +129,47 @@ const VehicleEntryScreen = ({ navigation }) => {
         v.number.toLowerCase().includes(q) ||
         v.driver.toLowerCase().includes(q) ||
         v.company.toLowerCase().includes(q) ||
-        v.location.toLowerCase().includes(q) ||
-        v.movementCategory.toLowerCase().includes(q);
+        v.tripNumber.toLowerCase().includes(q);
 
       return matchesCompany && matchesSearch;
     });
   }, [vehicles, searchText, selectedCompanyFilter]);
 
   const pickerOptions = useMemo(() => {
-    if (
-      pickerModal.field === 'filterCompany' ||
-      pickerModal.field === 'modalCompany'
-    ) {
-      return MASTER_COMPANIES.map(c => ({
-        id: c.id,
-        label: c.name,
+    if (pickerModal.field === 'filterCompany') {
+      return companies.map(c => ({
+        id: c.companyName,
+        label: c.companyName,
         sublabel: 'Company',
       }));
     }
 
-    if (pickerModal.field === 'location') {
-      return MASTER_LOCATIONS.map(l => ({
-        id: l.id,
-        label: l.name,
-        sublabel: 'Master Location',
+    if (pickerModal.field === 'modalCompany') {
+      return companies.map(c => ({
+        id: c.id,
+        label: c.companyName,
+        sublabel: c.companyCode || 'Company',
+      }));
+    }
+
+    if (pickerModal.field === 'customer') {
+      return customers.map(c => ({
+        id: c.id,
+        label: c.partyName,
+        sublabel: c.mobileNumber ? `Mobile ${c.mobileNumber}` : 'Customer',
       }));
     }
 
     if (pickerModal.field === 'movementCategory') {
       return MOVEMENT_CATEGORIES.map(m => ({
-        id: m.id,
-        label: m.name,
+        id: m.value,
+        label: m.label,
         sublabel: 'Movement Category',
       }));
     }
 
     return [];
-  }, [pickerModal.field]);
+  }, [pickerModal.field, companies, customers]);
 
   const handleTabPress = key => {
     if (key === 'other') {
@@ -170,20 +182,29 @@ const VehicleEntryScreen = ({ navigation }) => {
   const handleVehiclePress = vehicle => {
     setSelectedVehicle(vehicle);
     setModalVehicle(vehicle);
-    setModalCompany(vehicle.company || MASTER_COMPANIES[0].name);
-    setModalLocation(vehicle.location || MASTER_LOCATIONS[0].name);
-    setModalMovementCategory(
-      vehicle.movementCategory || MOVEMENT_CATEGORIES[0].name,
-    );
+    setModalCompanyId(vehicle.trip?.company?.id || '');
+    setModalCompany(vehicle.company === '-' ? '' : vehicle.company);
+    setModalCustomerId(vehicle.trip?.customer?.id || '');
+    setModalCustomer(vehicle.location === '-' ? '' : vehicle.location);
+    setModalMovementCategory(vehicle.movementCategory || '');
+    setPhoto('');
+    setPhotoUrl('');
+    setPhotoUploading(false);
     setModalVisible(true);
   };
 
   const handleCloseModal = () => {
+    if (submitting) return;
     setModalVisible(false);
     setModalVehicle(null);
+    setModalCompanyId('');
     setModalCompany('');
-    setModalLocation('');
+    setModalCustomerId('');
+    setModalCustomer('');
     setModalMovementCategory('');
+    setPhoto('');
+    setPhotoUrl('');
+    setPhotoUploading(false);
   };
 
   const openPicker = (field, title) => {
@@ -205,50 +226,118 @@ const VehicleEntryScreen = ({ navigation }) => {
     if (pickerModal.field === 'filterCompany') {
       setSelectedCompanyFilter(option.label);
     } else if (pickerModal.field === 'modalCompany') {
+      setModalCompanyId(option.id);
       setModalCompany(option.label);
-    } else if (pickerModal.field === 'location') {
-      setModalLocation(option.label);
+    } else if (pickerModal.field === 'customer') {
+      setModalCustomerId(option.id);
+      setModalCustomer(option.label);
     } else if (pickerModal.field === 'movementCategory') {
-      setModalMovementCategory(option.label);
+      setModalMovementCategory(option.id);
     }
     closePicker();
   };
 
-  const handleConfirmEntry = () => {
+  const handlePickPhoto = async () => {
+    const uri = await askForPhoto();
+    if (!uri) return;
+
+    setPhoto(uri);
+    setPhotoUrl('');
+    setPhotoUploading(true);
+
+    const url = await uploadGatePhoto(uri);
+    setPhotoUploading(false);
+
+    if (url) {
+      setPhotoUrl(url);
+    } else {
+      Alert.alert(
+        'Photo Upload Failed',
+        'Photo select ho gayi hai lekin upload nahi hui. Confirm Entry par dobara try hoga.',
+      );
+    }
+  };
+
+  const handleConfirmEntry = async () => {
     const targetVehicle = modalVehicle || selectedVehicle;
-    if (!targetVehicle) return;
+    if (!targetVehicle || submitting) return;
 
-    const updatedVehicle = {
-      ...targetVehicle,
-      company: modalCompany || targetVehicle.company,
-      location: modalLocation || targetVehicle.location,
-      movementCategory:
-        modalMovementCategory ||
-        targetVehicle.movementCategory ||
-        MOVEMENT_CATEGORIES[0].name,
-    };
+    if (!modalCompanyId) {
+      Alert.alert('Company Required', 'Please select a company first.');
+      return;
+    }
+    if (!modalCustomerId) {
+      Alert.alert('Customer Required', 'Please select a customer first.');
+      return;
+    }
+    if (!modalMovementCategory) {
+      Alert.alert('Movement Required', 'Please select a movement category.');
+      return;
+    }
+    if (!photo) {
+      Alert.alert('Photo Required', 'Gate-in photo required hai.');
+      return;
+    }
+    if (photoUploading) {
+      Alert.alert('Photo Uploading', 'Photo upload ho rahi hai, thoda wait karein.');
+      return;
+    }
 
-    setModalVisible(false);
-    setModalVehicle(null);
-    setSelectedVehicle(null);
+    setSubmitting(true);
+    try {
+      const gateInPhoto = photoUrl || (await uploadGatePhoto(photo));
+      if (!gateInPhoto) {
+        Alert.alert('Photo Upload Failed', 'Gate photo upload nahi ho payi.');
+        return;
+      }
 
-    const entryTime = new Date().toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    const entryDate = new Date().toLocaleDateString([], {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+      const result = await gateIn({
+        tripId: targetVehicle.id,
+        companyId: modalCompanyId,
+        customerId: modalCustomerId,
+        movementCategory: modalMovementCategory,
+        gateInPhoto,
+      });
 
-    navigation?.navigate?.('EntryConfirmation', {
-      vehicle: updatedVehicle,
-      vehicles: [updatedVehicle],
-      count: 1,
-      entryTime,
-      entryDate,
-    });
+      if (!result.success) {
+        Alert.alert('Gate-In Failed', result.message || 'Please try again.');
+        return;
+      }
+
+      const updatedVehicle = {
+        ...targetVehicle,
+        company: modalCompany,
+        customer: modalCustomer,
+        location: modalCustomer,
+        movementCategory: modalMovementCategory,
+        movementLabel: movementLabel(modalMovementCategory),
+      };
+
+      setModalVisible(false);
+      setModalVehicle(null);
+      setSelectedVehicle(null);
+      loadData();
+
+      const entryTime = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const entryDate = new Date().toLocaleDateString([], {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+
+      navigation?.navigate?.('EntryConfirmation', {
+        vehicle: updatedVehicle,
+        vehicles: [updatedVehicle],
+        count: 1,
+        entryTime,
+        entryDate,
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -265,6 +354,15 @@ const VehicleEntryScreen = ({ navigation }) => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadData();
+              }}
+            />
+          }
         >
           {/* Search Section */}
           <View style={styles.searchSection}>
@@ -353,7 +451,12 @@ const VehicleEntryScreen = ({ navigation }) => {
               </Text>
             </View>
 
-            {filteredVehicles.length === 0 ? (
+            {loading ? (
+              <View style={styles.loadingWrap}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={styles.loadingText}>Loading vehicles...</Text>
+              </View>
+            ) : filteredVehicles.length === 0 ? (
               <View style={styles.emptyState}>
                 <MaterialCommunityIcons
                   name="truck-off-outline"
@@ -381,7 +484,7 @@ const VehicleEntryScreen = ({ navigation }) => {
                   <View style={styles.vehicleLeft}>
                     <Text style={styles.vehicleNumber}>{vehicle.number}</Text>
                     <Text style={styles.vehicleType}>
-                      {vehicle.type} • {vehicle.company}
+                      {vehicle.tripNumber} • {vehicle.type}
                     </Text>
                     <Text style={styles.vehicleDriver}>
                       Driver: {vehicle.driver}
@@ -477,26 +580,26 @@ const VehicleEntryScreen = ({ navigation }) => {
                   />
                 </TouchableOpacity>
 
-                {/* Location Dropdown from Master */}
-                <Text style={styles.fieldLabel}>Location (Master)</Text>
+                {/* Customer Dropdown */}
+                <Text style={styles.fieldLabel}>Customer</Text>
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  onPress={() => openPicker('location', 'Select Location')}
+                  onPress={() => openPicker('customer', 'Select Customer')}
                   style={styles.dropdownRow}
                 >
                   <MaterialCommunityIcons
-                    name="map-marker-outline"
+                    name="account-tie-outline"
                     size={18}
-                    color={modalLocation ? colors.primary : colors.textMuted}
+                    color={modalCustomer ? colors.primary : colors.textMuted}
                   />
                   <Text
                     style={[
                       styles.dropdownText,
-                      !modalLocation && styles.dropdownPlaceholder,
+                      !modalCustomer && styles.dropdownPlaceholder,
                     ]}
                     numberOfLines={1}
                   >
-                    {modalLocation || 'Select Location'}
+                    {modalCustomer || 'Select Customer'}
                   </Text>
                   <MaterialCommunityIcons
                     name="chevron-down"
@@ -528,13 +631,64 @@ const VehicleEntryScreen = ({ navigation }) => {
                     ]}
                     numberOfLines={1}
                   >
-                    {modalMovementCategory || 'Select Movement Category'}
+                    {movementLabel(modalMovementCategory) === '-'
+                      ? 'Select Movement Category'
+                      : movementLabel(modalMovementCategory)}
                   </Text>
                   <MaterialCommunityIcons
                     name="chevron-down"
                     size={20}
                     color={colors.textSecondary}
                   />
+                </TouchableOpacity>
+
+                {/* Gate-In Photo */}
+                <Text style={styles.fieldLabel}>Gate-In Photo</Text>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={handlePickPhoto}
+                  style={styles.photoRow}
+                >
+                  {photo ? (
+                    <Image source={{ uri: photo }} style={styles.photoThumb} />
+                  ) : (
+                    <MaterialCommunityIcons
+                      name="camera-plus-outline"
+                      size={22}
+                      color={colors.textMuted}
+                    />
+                  )}
+                  <View style={styles.photoInfo}>
+                    <Text
+                      style={[
+                        styles.dropdownText,
+                        !photo && styles.dropdownPlaceholder,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {photo
+                        ? photoUploading
+                          ? 'Uploading photo...'
+                          : photoUrl
+                            ? 'Photo uploaded ✓'
+                            : 'Photo selected'
+                        : 'Capture / upload gate photo'}
+                    </Text>
+                    <Text style={styles.photoHint} numberOfLines={1}>
+                      {photoUrl
+                        ? photoUrl
+                        : 'Camera ya gallery se photo chunein'}
+                    </Text>
+                  </View>
+                  {photoUploading ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <MaterialCommunityIcons
+                      name={photo ? 'check-circle-outline' : 'chevron-right'}
+                      size={20}
+                      color={photo ? colors.success : colors.textSecondary}
+                    />
+                  )}
                 </TouchableOpacity>
               </View>
 
@@ -548,6 +702,19 @@ const VehicleEntryScreen = ({ navigation }) => {
                 <Text style={styles.modalDetailLabel}>Driver:</Text>
                 <Text style={styles.modalDetailValue}>
                   {modalVehicle?.driver}
+                </Text>
+              </View>
+
+              <View style={styles.modalDetail}>
+                <MaterialCommunityIcons
+                  name="identifier"
+                  size={18}
+                  color={colors.textSecondary}
+                  style={styles.modalIconSmall}
+                />
+                <Text style={styles.modalDetailLabel}>Trip No:</Text>
+                <Text style={styles.modalDetailValue}>
+                  {modalVehicle?.tripNumber}
                 </Text>
               </View>
 
@@ -567,7 +734,8 @@ const VehicleEntryScreen = ({ navigation }) => {
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={handleConfirmEntry}
-                style={styles.modalConfirmBtn}
+                disabled={submitting}
+                style={[styles.modalConfirmBtn, submitting && { opacity: 0.7 }]}
               >
                 <LinearGradient
                   colors={colors.gradients.green}
@@ -576,12 +744,21 @@ const VehicleEntryScreen = ({ navigation }) => {
                   style={styles.modalConfirmGradient}
                 >
                   <View style={styles.modalConfirmContent}>
-                    <MaterialCommunityIcons
-                      name="check-circle-outline"
-                      size={20}
-                      color={colors.textInverse}
-                    />
-                    <Text style={styles.modalConfirmText}>Confirm Entry</Text>
+                    {submitting ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.textInverse}
+                      />
+                    ) : (
+                      <MaterialCommunityIcons
+                        name="check-circle-outline"
+                        size={20}
+                        color={colors.textInverse}
+                      />
+                    )}
+                    <Text style={styles.modalConfirmText}>
+                      {submitting ? 'Saving...' : 'Confirm Entry'}
+                    </Text>
                   </View>
                 </LinearGradient>
               </TouchableOpacity>
@@ -901,6 +1078,33 @@ const styles = StyleSheet.create({
     color: colors.placeHolderColor,
     fontWeight: '400',
   },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.cardColorLight,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 58,
+    gap: 10,
+    marginBottom: 8,
+  },
+  photoThumb: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+  },
+  photoInfo: {
+    flex: 1,
+  },
+  photoHint: {
+    fontSize: FontSize?.xs || 11,
+    fontFamily: FontFamily?.regular || undefined,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
   modalIconSmall: {
     marginRight: 6,
   },
@@ -999,6 +1203,15 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily?.regular || undefined,
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  loadingWrap: {
+    alignItems: 'center',
+    paddingVertical: 48,
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: FontSize?.sm || 13,
+    color: colors.textSecondary,
   },
 });
 

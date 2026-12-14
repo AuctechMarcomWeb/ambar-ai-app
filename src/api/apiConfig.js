@@ -2,7 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // const BASE_URL = 'https://api.wazifaesadat.org/api';
-const BASE_URL = 'http://192.168.1.22:5000/api/v1';
+const BASE_URL = 'http://192.168.1.10:5001/api/v1';
 
 let _cachedToken = null;
 

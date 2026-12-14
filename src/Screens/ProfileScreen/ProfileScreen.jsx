@@ -22,6 +22,36 @@ import { logout } from '../../redux/slice/userSlice';
 import { clearCachedToken } from '../../api/apiConfig';
 import { ROLE_LABELS, getPrimaryRole } from '../../config/roles';
 import { navigateTo } from '../../navigation/navigationRef';
+import { getUserAvatarUri } from '../../utils/avatar';
+
+// Profile API kai fields object bhejta hai (department, facility...).
+// Text me render karne se pehle readable string nikal lo.
+const toDisplayText = value => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string' || typeof value === 'number') {
+    return String(value).trim();
+  }
+  if (typeof value === 'object') {
+    const keys = [
+      'name',
+      'departmentName',
+      'facilityName',
+      'designationName',
+      'shiftName',
+      'title',
+      'label',
+      'code',
+      'departmentCode',
+    ];
+    for (const key of keys) {
+      const candidate = value[key];
+      if (typeof candidate === 'string' && candidate.trim()) {
+        return candidate.trim();
+      }
+    }
+  }
+  return '';
+};
 
 const ProfileScreen = ({ route }) => {
   const navigation = useNavigation();
@@ -45,20 +75,14 @@ const ProfileScreen = ({ route }) => {
       source.employeeId || source.userId || source.id || 'Not Available',
     email: source.email || 'Not Available',
     phone: source.phone || 'Not Available',
-    department: source.department || 'Not Available',
-    facility: source.facility || 'Not Available',
-    shift: source.shift || 'Not Available',
+    department: toDisplayText(source.department) || 'Not Available',
+    facility: toDisplayText(source.facility) || 'Not Available',
+    shift: toDisplayText(source.shift) || 'Not Available',
+    // Backend `profilePhoto` bhejta hai; invalid/garbage values ignore hote hain.
+    avatar: getUserAvatarUri(source),
   };
 
-  const avatarUri = user.avatar || user.profileImage || null;
-
-  const initials = (user.name || 'User')
-    .split(' ')
-    .filter(Boolean)
-    .map(part => part[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
+  const avatarUri = user.avatar || null;
 
   const handleBack = () => {
     if (navigation.canGoBack()) {
@@ -177,7 +201,12 @@ const ProfileScreen = ({ route }) => {
                     style={styles.avatarImage}
                   />
                 ) : (
-                  <Text style={styles.avatarText}>{initials}</Text>
+                  <Icon
+                    name="account"
+                    size={42}
+                    color={colors.accent || '#5B2FC9'}
+                    style={styles.avatarPlaceholderIcon}
+                  />
                 )}
               </View>
               <TouchableOpacity
@@ -357,6 +386,10 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
+  },
+
+  avatarPlaceholderIcon: {
+    opacity: 0.85,
   },
 
   avatarText: {

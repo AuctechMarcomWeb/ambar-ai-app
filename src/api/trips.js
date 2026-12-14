@@ -165,6 +165,43 @@ export const generateTripBill = payload => post('/generate-bill', payload);
 export const getTrips = (params = {}) => get('/', { params });
 
 /**
+ * Fetch trips for multiple statuses by calling the API separately for each
+ * status (backend `status` query single value leta hai).
+ *
+ * @param {string[]} statuses
+ * @param {Record<string, string | number | boolean | undefined>} [params]
+ */
+export const getTripsByStatus = async (statuses = [], params = {}) => {
+  const uniqueStatuses = [...new Set(statuses.filter(Boolean))];
+  if (uniqueStatuses.length === 0) {
+    return getTrips(params);
+  }
+
+  const results = await Promise.all(
+    uniqueStatuses.map(status => getTrips({ ...params, status })),
+  );
+
+  const failed = results.find(result => !result.success);
+  if (failed) return failed;
+
+  const byId = new Map();
+  results.forEach(result => {
+    (result.data || []).forEach(trip => {
+      if (trip?.id && !byId.has(trip.id)) byId.set(trip.id, trip);
+    });
+  });
+
+  return {
+    success: true,
+    data: [...byId.values()],
+    message: '',
+    errors: [],
+    pagination: null,
+    status: 200,
+  };
+};
+
+/**
  * @param {string} tripId
  */
 export const getTripById = tripId => get(`/${tripId}`);
@@ -182,5 +219,6 @@ export default {
   completeTripLoading,
   generateTripBill,
   getTrips,
+  getTripsByStatus,
   getTripById,
 };

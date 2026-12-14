@@ -25,6 +25,7 @@ import AppLayout from '../../components/AppLayout/AppLayout';
 import { getProfile, updateUserById, uploadImage } from '../../api/auth';
 import { setUser } from '../../redux/slice/userSlice';
 import { navigateTo } from '../../navigation/navigationRef';
+import { getUserAvatarUri } from '../../utils/avatar';
 
 const EditProfileScreen = ({ route, navigation }) => {
   const dispatch = useDispatch();
@@ -40,21 +41,11 @@ const EditProfileScreen = ({ route, navigation }) => {
     email: user.email || '',
     phone: user.phone || '',
   });
-  const [photoUri, setPhotoUri] = useState(
-    user.avatar || user.profileImage || null,
-  );
+  const [photoUri, setPhotoUri] = useState(getUserAvatarUri(user));
   const [photoChanged, setPhotoChanged] = useState(false);
   const [photoModal, setPhotoModal] = useState(false);
   const [focusedField, setFocusedField] = useState(null);
   const [saving, setSaving] = useState(false);
-
-  const initials = (user.name || 'User')
-    .split(' ')
-    .filter(Boolean)
-    .map(part => part[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
 
   const handleChange = (field, value) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -179,6 +170,7 @@ const EditProfileScreen = ({ route, navigation }) => {
           }
         }
 
+        payload.profilePhoto = avatar || null;
         payload.avatar = avatar;
         payload.profileImage = avatar;
       }
@@ -298,7 +290,12 @@ const EditProfileScreen = ({ route, navigation }) => {
                     style={styles.avatarImage}
                   />
                 ) : (
-                  <Text style={styles.avatarText}>{initials}</Text>
+                  <Icon
+                    name="account"
+                    size={42}
+                    color={colors.accent || '#5B2FC9'}
+                    style={styles.avatarPlaceholderIcon}
+                  />
                 )}
                 <View style={styles.cameraBadge}>
                   <Icon name="camera" size={14} color={colors.white} />
@@ -538,6 +535,10 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
+  },
+
+  avatarPlaceholderIcon: {
+    opacity: 0.85,
   },
 
   avatarText: {

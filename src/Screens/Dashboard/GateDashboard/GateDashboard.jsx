@@ -1,4 +1,5 @@
-import React from 'react';
+// Gate dashboard – counts/alerts/logs from real /trips API (no dummy data).
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,11 +10,22 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSelector } from 'react-redux';
 
 import Colors from '../../../themes/colors';
 import DashboardHeader from '../../../components/DashboardHeader/DashboardHeader';
 import BottomNav from '../../../components/BottomNav/BottomNav';
-import useWorkflow from '../../../hooks/useWorkflow';
+import { getTrips, getTripsByStatus } from '../../../api/trips';
+import {
+  GATE_INSIDE_STATUSES,
+  GATE_TODAY_STATUSES,
+  formatGateTime,
+  startOfTodayISO,
+  tripVehicleNumber,
+  tripCustomerName,
+} from '../../../utils/gateTrip';
+import { sortByTimeDesc } from '../../../utils/tripDashboard';
 
 const { width } = Dimensions.get('window');
 
@@ -38,7 +50,6 @@ const GATE_TILES = [
   {
     id: 'today',
     title: "Today's Entries",
-    value: '24',
     icon: 'clipboard-check-multiple-outline',
     gradient: [Colors.info, Colors.primary2],
     route: 'TodaysEntries',
@@ -46,7 +57,6 @@ const GATE_TILES = [
   {
     id: 'inside',
     title: 'Inside Factory',
-    value: '86',
     icon: 'factory',
     gradient: Colors.gradients.purple,
     route: 'InsideFactory',
@@ -57,16 +67,12 @@ const GATE_ACTIVITY_BARS = [
   {
     key: 'gate-in',
     label: 'Gate In',
-    count: '24',
-    heightPct: 0.88,
     icon: 'login-variant',
     colors: Colors.gradients.green,
   },
   {
     key: 'gate-out',
     label: 'Gate Out',
-    count: '18',
-    heightPct: 0.68,
     icon: 'logout-variant',
     colors: Colors.gradients.gold,
   },
@@ -74,8 +80,6 @@ const GATE_ACTIVITY_BARS = [
   {
     key: 'pending',
     label: 'Pending Out',
-    count: '06',
-    heightPct: 0.35,
     icon: 'clock-alert-outline',
     colors: Colors.gradients.purple,
   },
@@ -129,76 +133,179 @@ const GATE_QUICK_ACTIONS = [
   },
 ];
 
-const GATE_ALERTS = [
-  {
-    id: 'ga1',
-    title: 'UP32 CN 4418 exit pass pending',
-    subtitle: 'Gate 1 • Awaiting gate out',
-    badge: 'Gate Out',
-    badgeBg: Colors.warningBg,
-    badgeColor: Colors.warning,
-    accentColor: Colors.warning,
-    icon: 'logout-variant',
-    iconColor: Colors.warning,
-    route: 'VehicleExit',
-  },
-  {
-    id: 'ga2',
-    title: 'MH12 PQ 9021 unverified challan',
-    subtitle: 'Gate 2 • Driver check needed',
-    badge: 'Verify',
-    badgeBg: Colors.dangerBg,
-    badgeColor: Colors.danger,
-    accentColor: Colors.danger,
-    icon: 'alert-circle-outline',
-    iconColor: Colors.danger,
-    route: 'VehicleEntry',
-  },
-];
-
-const RECENT_GATE_LOGS = [
-  {
-    id: 'gl1',
-    title: 'UP78 DT 1104 entered via Gate 1',
-    meta: 'Entry • 5 min ago',
-    icon: 'login-variant',
-    iconColor: Colors.success,
-    iconBg: Colors.successBg,
-  },
-  {
-    id: 'gl2',
-    title: 'DL01 GB 5520 exited after loading',
-    meta: 'Exit • 18 min ago',
-    icon: 'logout-variant',
-    iconColor: Colors.info,
-    iconBg: Colors.infoBg,
-  },
-  {
-    id: 'gl3',
-    title: 'HR55 AK 7781 QR pass scanned',
-    meta: 'QR Scan • 32 min ago',
-    icon: 'qrcode-scan',
-    iconColor: Colors.accent,
-    iconBg: Colors.primaryBg,
-  },
-];
-
 const GateDashboard = ({ navigation }) => {
-  const { trips, myNotifications } = useWorkflow();
-  // Drivers who tapped "Arrived at Factory" and are waiting at gate
-  const arrivedCount = trips.filter(t => t.st === 1).length;
-  const tiles = [
-    ...GATE_TILES,
+  const user = useSelector(
+    state => state.user?.user || state.user?.profile || {},
+  );
+  const [trips, setTrips] = useState({
+    arrived: [],
+    today: [],
+    inside: [],
+    exitPending: [],
+    gateOut: [],
+  });
+
+  const loadCounts = useCallback(async () => {
+    const today = startOfTodayISO();
+    const noPaging = { isPagination: 'false' };
+    const [arrivedRes, todayRes, insideRes, exitRes, gateOutRes] =
+      await Promise.all([
+        getTrips({ ...noPaging, status: 'ARRIVED_AT_FACTORY' }),
+        getTripsByStatus(GATE_TODAY_STATUSES, {
+          ...noPaging,
+          startDate: today,
+        }),
+        getTripsByStatus(GATE_INSIDE_STATUSES, noPaging),
+        getTrips({ ...noPaging, status: 'BILL_GENERATED' }),
+        getTrips({ ...noPaging, startDate: today, status: 'GATE_OUT_COMPLETE' }),
+      ]);
+
+    const rows = res =>
+      res.success && Array.isArray(res.data) ? res.data : [];
+
+    setTrips({
+      arrived: rows(arrivedRes),
+      today: rows(todayRes),
+      inside: rows(insideRes),
+      exitPending: rows(exitRes),
+      gateOut: rows(gateOutRes),
+    });
+  }, []);
+
+  const counts = {
+    arrived: trips.arrived.length,
+    today: trips.today.length,
+    inside: trips.inside.length,
+    exitPending: trips.exitPending.length,
+    gateOut: trips.gateOut.length,
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCounts();
+    }, [loadCounts]),
+  );
+
+  const arrivedCount = counts.arrived;
+  const tiles = GATE_TILES.map(tile => {
+    if (tile.id === 'today') {
+      return { ...tile, value: String(counts.today).padStart(2, '0') };
+    }
+    if (tile.id === 'inside') {
+      return { ...tile, value: String(counts.inside).padStart(2, '0') };
+    }
+    return tile;
+  }).concat({
+    id: 'arrived',
+    title: 'Arrived at Factory',
+    value: String(arrivedCount).padStart(2, '0'),
+    icon: 'truck-alert-outline',
+    gradient: arrivedCount ? [Colors.danger, '#C62828'] : Colors.gradients.green,
+    route: 'ArrivedAtFactory',
+    full: true,
+  });
+
+  const gateActivity = [
+    { ...GATE_ACTIVITY_BARS[0], count: String(counts.today).padStart(2, '0') },
     {
-      id: 'arrived',
-      title: 'Arrived at Factory',
-      value: String(arrivedCount).padStart(2, '0'),
-      icon: 'truck-alert-outline',
-      gradient: arrivedCount ? [Colors.danger, '#C62828'] : Colors.gradients.green,
-      route: 'ArrivedAtFactory',
-      full: true,
+      ...GATE_ACTIVITY_BARS[1],
+      count: String(counts.gateOut).padStart(2, '0'),
+    },
+    {
+      ...GATE_ACTIVITY_BARS[2],
+      count: String(counts.exitPending).padStart(2, '0'),
     },
   ];
+  const maxBar = Math.max(1, ...gateActivity.map(b => Number(b.count) || 0));
+
+  // Real gate checks: vehicles waiting for gate-out first, then gate-in.
+  const gateAlerts = [
+    ...trips.exitPending.slice(0, 2).map(trip => ({
+      id: `exit-${trip.id}`,
+      title: `${tripVehicleNumber(trip)} exit pending`,
+      subtitle: `${tripCustomerName(trip)} • Bill generated ${formatGateTime(
+        trip.billGeneratedAt || trip.updatedAt,
+      )}`,
+      badge: 'Gate Out',
+      badgeBg: Colors.warningBg,
+      badgeColor: Colors.warning,
+      accentColor: Colors.warning,
+      icon: 'logout-variant',
+      iconColor: Colors.warning,
+      route: 'VehicleExit',
+    })),
+    ...trips.arrived.slice(0, 2).map(trip => ({
+      id: `arrived-${trip.id}`,
+      title: `${tripVehicleNumber(trip)} waiting at gate`,
+      subtitle: `Arrived ${formatGateTime(
+        trip.arrivedAtFactoryAt || trip.createdAt,
+      )} • Gate-in pending`,
+      badge: 'Gate In',
+      badgeBg: Colors.dangerBg,
+      badgeColor: Colors.danger,
+      accentColor: Colors.danger,
+      icon: 'alert-circle-outline',
+      iconColor: Colors.danger,
+      route: 'ArrivedAtFactory',
+    })),
+  ].slice(0, 3);
+
+  const alerts =
+    gateAlerts.length > 0
+      ? gateAlerts
+      : [
+          {
+            id: 'none',
+            title: 'No pending gate check',
+            subtitle: 'All vehicles are clear',
+            badge: 'OK',
+            badgeBg: Colors.successBg,
+            badgeColor: Colors.success,
+            accentColor: Colors.success,
+            icon: 'check-circle-outline',
+            iconColor: Colors.success,
+            route: 'InsideFactory',
+          },
+        ];
+
+  const tripEventTime = trip =>
+    trip.gateOutAt ||
+    trip.gateInAt ||
+    trip.arrivedAtFactoryAt ||
+    trip.updatedAt ||
+    trip.createdAt;
+
+  const recentLogs = sortByTimeDesc(trips.today, tripEventTime)
+    .slice(0, 3)
+    .map(trip => {
+      const exited = Boolean(trip.gateOutAt);
+      return {
+        id: trip.id,
+        title: exited
+          ? `${tripVehicleNumber(trip)} exited`
+          : `${tripVehicleNumber(trip)} entered`,
+        meta: `${exited ? 'Exit' : 'Entry'} • ${formatGateTime(
+          tripEventTime(trip),
+        )}`,
+        icon: exited ? 'logout-variant' : 'login-variant',
+        iconColor: exited ? Colors.info : Colors.success,
+        iconBg: exited ? Colors.infoBg : Colors.successBg,
+      };
+    });
+
+  const recent =
+    recentLogs.length > 0
+      ? recentLogs
+      : [
+          {
+            id: 'none',
+            title: 'No gate activity today',
+            meta: 'Today\'s movements will appear here',
+            icon: 'history',
+            iconColor: Colors.textMuted,
+            iconBg: Colors.cardColorLight,
+          },
+        ];
 
   return (
     <View style={styles.screenRoot}>
@@ -209,9 +316,9 @@ const GateDashboard = ({ navigation }) => {
         style={styles.fixedHeaderWrap}
       >
         <DashboardHeader
-          userRole="Gateman"
-          userName="Gateman"
-          unreadCount={myNotifications.length}
+          userRole="Gate"
+          userName={user?.name || 'Gate Staff'}
+          unreadCount={0}
           onMenuPress={() => navigation?.openDrawer?.()}
           onSearchPress={() => navigation?.navigate?.('Search')}
           onNotificationPress={() => navigation?.navigate?.('Notifications')}
@@ -285,7 +392,7 @@ const GateDashboard = ({ navigation }) => {
             </View>
 
             <View style={styles.barsRow}>
-              {GATE_ACTIVITY_BARS.map(bar => (
+              {gateActivity.map(bar => (
                 <View key={bar.key} style={styles.barColumn}>
                   <Text style={styles.barCount}>{bar.count}</Text>
                   <View style={styles.barTrack}>
@@ -295,7 +402,12 @@ const GateDashboard = ({ navigation }) => {
                       end={{ x: 0, y: 1 }}
                       style={[
                         styles.barFill,
-                        { height: `${Math.round(bar.heightPct * 100)}%` },
+                        {
+                          height: `${Math.max(
+                            8,
+                            Math.round(((Number(bar.count) || 0) / maxBar) * 100),
+                          )}%`,
+                        },
                       ]}
                     />
                   </View>
@@ -333,7 +445,7 @@ const GateDashboard = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
 
-              {GATE_ALERTS.map(item => (
+              {alerts.map(item => (
                 <TouchableOpacity
                   key={item.id}
                   activeOpacity={0.82}
@@ -395,7 +507,7 @@ const GateDashboard = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
 
-              {RECENT_GATE_LOGS.map((act, idx) => (
+              {recent.map((act, idx) => (
                 <View key={act.id} style={styles.recentRow}>
                   <View style={styles.timelineCol}>
                     <View
@@ -410,7 +522,7 @@ const GateDashboard = ({ navigation }) => {
                         color={act.iconColor}
                       />
                     </View>
-                    {idx !== RECENT_GATE_LOGS.length - 1 && (
+                    {idx !== recent.length - 1 && (
                       <View style={styles.timelineLine} />
                     )}
                   </View>

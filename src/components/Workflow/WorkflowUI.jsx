@@ -398,7 +398,11 @@ export const Sheet = ({ visible, onClose, title, subtitle, children }) => (
             <MaterialCommunityIcons name="close" size={18} color={Colors.textSecondary} />
           </TouchableOpacity>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           {children}
           <View style={{ height: 18 }} />
         </ScrollView>

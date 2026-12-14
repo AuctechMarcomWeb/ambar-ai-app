@@ -31,6 +31,7 @@ const AdminDashboard = ({ navigation }) => (
   <RoleDashboard
     navigation={navigation}
     active="Dashboard"
+    unreadCount={2}
     tiles={TILES}
     barsTitle="Today's Vehicle Movement"
     bars={BARS}

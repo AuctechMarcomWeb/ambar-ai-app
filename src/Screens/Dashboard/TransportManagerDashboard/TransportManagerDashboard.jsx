@@ -1,76 +1,208 @@
-// Transport Manager dashboard – Gateman layout, live counts from workflow store
-import React, { useMemo } from 'react';
+// Transport Manager dashboard – real counts from the /trips API.
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+
 import Colors from '../../../themes/colors';
 import RoleDashboard from '../../../components/RoleDashboard/RoleDashboard';
-import useWorkflow, { useNow } from '../../../hooks/useWorkflow';
-import { FLOWS, isOpen, minsSince, fmtDur, fmtTime } from '../../../utils/workflow';
+import { fmtDur, fmtTime } from '../../../utils/workflow';
+import {
+  fetchTripsByStatus,
+  minsSinceTrip,
+  sortByTimeAsc,
+  tripTime,
+} from '../../../utils/tripDashboard';
+import { tripVehicleNumber } from '../../../utils/gateTrip';
 
 const pad = n => String(n).padStart(2, '0');
-const pct = (n, max) => (max ? Math.max(0.06, n / max) : 0.06);
+const pct = (n, max) => (max ? Math.max(n / max, 0.06) : 0.06);
+const customerOf = trip => trip?.customer?.partyName || '-';
 
 const TransportManagerDashboard = ({ navigation }) => {
-  const { vehicles, trips, audit, myNotifications } = useWorkflow();
-  const now = useNow();
+  const [data, setData] = useState({
+    waiting: [],
+    assigned: [],
+    loaded: [],
+    onRoad: [],
+  });
 
-  const d = useMemo(() => {
-    const waiting = vehicles.filter(v => v.st === 0).sort((a, b) => a.ts - b.ts);
-    const assigned = vehicles.filter(v => v.st > 0);
-    const dispatched = vehicles.filter(v => v.cat === 'Outward' && !isOpen(v));
-    const loading = vehicles.filter(v => v.cat === 'Outward' && v.st === 1);
-    const max = Math.max(waiting.length + assigned.length, 1);
-    return { waiting, assigned, dispatched, loading, max, onRoad: trips.filter(t => t.st >= 3 && t.st < 6).length };
-  }, [vehicles, trips]);
+  const load = useCallback(async () => {
+    const [waiting, assigned, loaded, onRoad] = await Promise.all([
+      fetchTripsByStatus(['GATE_IN_COMPLETE']),
+      fetchTripsByStatus(['TRIP_ASSIGNED']),
+      fetchTripsByStatus(['LOADING_COMPLETE']),
+      fetchTripsByStatus([
+        'GATE_OUT_COMPLETE',
+        'IN_TRANSIT',
+        'ARRIVED_AT_CUSTOMER',
+        'UNLOADING_COMPLETE',
+        'RETURN_TO_FACTORY',
+      ]),
+    ]);
+
+    setData({ waiting, assigned, loaded, onRoad });
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const max = Math.max(
+    data.waiting.length,
+    data.assigned.length,
+    data.loaded.length,
+    1,
+  );
 
   const tiles = [
-    { id: 'assign', title: 'Vehicle Assignment', subtitle: `(${d.waiting.length} waiting)`, icon: 'clipboard-arrow-right-outline', gradient: Colors.gradients.green, route: 'VehicleAssignment' },
-    { id: 'loading', title: 'Under Loading', subtitle: `(${d.loading.length} at dispatch)`, icon: 'clock-outline', gradient: Colors.gradients.gold, route: 'MaterialLoading' },
-    { id: 'inward', title: 'Inward Assign', value: pad(d.waiting.filter(v => v.cat === 'Inward').length), icon: 'package-down', gradient: [Colors.info, Colors.primary2], route: 'VehicleAssignment', params: { cat: 'Inward' } },
-    { id: 'trips', title: 'Trips on Road', value: pad(d.onRoad), icon: 'map-marker-path', gradient: Colors.gradients.purple, route: 'LiveTrips' },
+    {
+      id: 'assign',
+      title: 'Vehicle Assignment',
+      subtitle: `(${data.waiting.length} waiting)`,
+      icon: 'clipboard-arrow-right-outline',
+      gradient: Colors.gradients.green,
+      route: 'VehicleAssignment',
+    },
+    {
+      id: 'loading',
+      title: 'Under Loading',
+      subtitle: `(${data.assigned.length} at dispatch)`,
+      icon: 'clock-outline',
+      gradient: Colors.gradients.gold,
+      route: 'MaterialLoading',
+    },
+    {
+      id: 'inward',
+      title: 'Inward Assign',
+      value: pad(
+        data.waiting.filter(t => t.movementCategory === 'INLOADING').length,
+      ),
+      icon: 'package-down',
+      gradient: [Colors.info, Colors.primary2],
+      route: 'VehicleAssignment',
+      params: { cat: 'Inward' },
+    },
+    {
+      id: 'trips',
+      title: 'Trips on Road',
+      value: pad(data.onRoad.length),
+      icon: 'map-marker-path',
+      gradient: Colors.gradients.purple,
+      route: 'LiveTrips',
+    },
   ];
 
   const bars = [
-    { key: 'wait', label: 'Waiting', count: pad(d.waiting.length), heightPct: pct(d.waiting.length, d.max), icon: 'clock-alert-outline', colors: Colors.gradients.gold },
-    { key: 'assigned', label: 'Assigned', count: pad(d.assigned.length), heightPct: pct(d.assigned.length, d.max), icon: 'clipboard-check-outline', colors: Colors.gradients.green },
-    { key: 'dispatched', label: 'Dispatched', count: pad(d.dispatched.length), heightPct: pct(d.dispatched.length, d.max), icon: 'truck-fast-outline', colors: Colors.gradients.purple },
+    {
+      key: 'wait',
+      label: 'Waiting',
+      count: pad(data.waiting.length),
+      heightPct: pct(data.waiting.length, max),
+      icon: 'clock-alert-outline',
+      colors: Colors.gradients.gold,
+    },
+    {
+      key: 'assigned',
+      label: 'Assigned',
+      count: pad(data.assigned.length),
+      heightPct: pct(data.assigned.length, max),
+      icon: 'clipboard-check-outline',
+      colors: Colors.gradients.green,
+    },
+    {
+      key: 'dispatched',
+      label: 'Loaded',
+      count: pad(data.loaded.length),
+      heightPct: pct(data.loaded.length, max),
+      icon: 'truck-fast-outline',
+      colors: Colors.gradients.purple,
+    },
   ];
 
-  const alerts = d.waiting.slice(0, 3).map(v => {
-    const m = minsSince(v.ts, now);
-    const late = m > FLOWS[v.cat].sla[0];
-    return {
-      id: v.id,
-      title: `${v.no} ${v.cat === 'Outward' ? 'allocation' : 'assignment'} pending`,
-      subtitle: `${v.cat} • ${fmtDur(m)} (SLA ${FLOWS[v.cat].sla[0]}m)${v.ack ? ` • ${v.ack.by}` : ''}`,
-      badge: v.ack ? 'Acked' : late ? 'Late' : 'Assign',
-      badgeBg: v.ack ? Colors.successBg : late ? Colors.dangerBg : Colors.warningBg,
-      color: v.ack ? Colors.success : late ? Colors.danger : Colors.warning,
-      icon: v.ack ? 'hand-check-outline' : late ? 'timer-alert-outline' : 'account-arrow-right-outline',
-      route: 'VehicleAssignment',
-      params: { cat: v.cat },
-    };
-  });
+  const alerts = sortByTimeAsc(
+    data.waiting,
+    t => t.gateInAt || t.arrivedAtFactoryAt || t.createdAt,
+  )
+    .slice(0, 3)
+    .map(trip => {
+      const mins = minsSinceTrip(
+        trip.gateInAt || trip.arrivedAtFactoryAt || trip.createdAt,
+      );
+      const late = mins > 30;
+      return {
+        id: trip.id,
+        title: `${tripVehicleNumber(trip)} assignment pending`,
+        subtitle: `${customerOf(trip)} • waiting ${fmtDur(mins)}`,
+        badge: late ? 'Late' : 'Assign',
+        badgeBg: late ? Colors.dangerBg : Colors.warningBg,
+        color: late ? Colors.danger : Colors.warning,
+        icon: late ? 'timer-alert-outline' : 'account-arrow-right-outline',
+        route: 'VehicleAssignment',
+      };
+    });
 
-  const recent = audit.slice(0, 3).map((a, i) => ({
-    id: `${a.at}-${i}`,
-    title: `${a.rec}: ${a.pv} → ${a.nv}`,
-    meta: `${a.user} • ${fmtTime(a.at)}`,
-    icon: 'history',
-    iconColor: [Colors.success, Colors.info, Colors.accent][i],
-    iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],
-  }));
+  const recent = [...data.loaded, ...data.assigned]
+    .sort(
+      (a, b) =>
+        tripTime(b.loadingAt || b.assignedAt || b.updatedAt) -
+        tripTime(a.loadingAt || a.assignedAt || a.updatedAt),
+    )
+    .slice(0, 3)
+    .map((trip, i) => ({
+      id: trip.id,
+      title: `${tripVehicleNumber(trip)} – ${customerOf(trip)}`,
+      meta: `${
+        trip.status === 'LOADING_COMPLETE' ? 'Loaded' : 'Assigned'
+      } • ${fmtTime(tripTime(trip.loadingAt || trip.assignedAt || trip.updatedAt))}`,
+      icon:
+        trip.status === 'LOADING_COMPLETE'
+          ? 'package-variant-closed-check'
+          : 'clipboard-check-outline',
+      iconColor: [Colors.success, Colors.info, Colors.accent][i],
+      iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],
+    }));
 
   return (
     <RoleDashboard
       navigation={navigation}
       active="TransportManagerDashboard"
-      unreadCount={myNotifications.length}
+      unreadCount={0}
       tiles={tiles}
-      barsTitle="Vehicle Status Today"
+      barsTitle="Vehicle Status Now"
       bars={bars}
       alertsTitle="Pending Assignment"
-      alerts={alerts.length ? alerts : [{ id: 'none', title: 'All vehicles assigned', subtitle: 'Nothing pending', badge: 'OK', badgeBg: Colors.successBg, color: Colors.success, icon: 'check-circle-outline', route: 'VehicleAssignment' }]}
-      recentTitle="Recent"
-      recent={recent}
+      alerts={
+        alerts.length
+          ? alerts
+          : [
+              {
+                id: 'none',
+                title: 'No vehicle waiting for assignment',
+                subtitle: 'All gate-in vehicles are assigned',
+                badge: 'OK',
+                badgeBg: Colors.successBg,
+                color: Colors.success,
+                icon: 'check-circle-outline',
+                route: 'VehicleAssignment',
+              },
+            ]
+      }
+      recentTitle="Recent Movement"
+      recent={
+        recent.length
+          ? recent
+          : [
+              {
+                id: 'none',
+                title: 'No recent movement',
+                meta: 'Live trips will appear here',
+                icon: 'history',
+                iconColor: Colors.textMuted,
+                iconBg: Colors.cardColorLight,
+              },
+            ]
+      }
     />
   );
 };

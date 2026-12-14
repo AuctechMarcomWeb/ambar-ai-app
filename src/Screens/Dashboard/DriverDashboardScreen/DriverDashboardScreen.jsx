@@ -25,15 +25,6 @@ import Colors from '../../../themes/colors';
 import DashboardHeader from '../../../components/DashboardHeader/DashboardHeader';
 import BottomNav from '../../../components/BottomNav/BottomNav';
 
-const FALLBACK_TRIP = {
-  vehicleNumber: 'UP32 CN 4418',
-  driverName: 'Rajesh Kumar',
-  customerName: 'Acme Construction',
-  customerLocation: 'Site A, Industrial Area',
-  loadedQuantity: '5000 KG',
-  materialName: 'Cement',
-};
-
 const STEPS = [
   {
     key: 'factory_arrived',
@@ -177,26 +168,21 @@ const DriverDashboardScreen = ({ navigation }) => {
   );
 
   const vehicleNumber =
-    activeTrip?.vehicleRegNo ||
-    activeTrip?.vehicle?.registrationNumber ||
-    FALLBACK_TRIP.vehicleNumber;
+    activeTrip?.vehicleRegNo || activeTrip?.vehicle?.registrationNumber || '-';
 
   const loadedQuantityText = activeTrip?.actualQuantity
     ? `${activeTrip.actualQuantity} ${activeTrip.unit || ''}`.trim()
     : activeTrip?.quantity
     ? `${activeTrip.quantity} ${activeTrip.unit || ''}`.trim()
-    : FALLBACK_TRIP.loadedQuantity;
+    : '-';
 
   const materialText =
-    activeTrip?.actualMaterial ||
-    activeTrip?.materialDescription ||
-    FALLBACK_TRIP.materialName;
+    activeTrip?.actualMaterial || activeTrip?.materialDescription || '-';
 
-  const customerText =
-    activeTrip?.customer?.partyName || FALLBACK_TRIP.customerName;
+  const customerText = activeTrip?.customer?.partyName || '-';
 
   const locationText =
-    activeTrip?.deliveryLocation || FALLBACK_TRIP.customerLocation;
+    activeTrip?.deliveryLocation || 'No active trip assigned yet';
 
   const waitingText = useMemo(() => {
     if (!activeStep?.auto || isCompleted) return '';
@@ -452,7 +438,7 @@ const DriverDashboardScreen = ({ navigation }) => {
       >
         <DashboardHeader
           userRole="Driver"
-          userName={user?.name || FALLBACK_TRIP.driverName}
+          userName={user?.name || 'Driver'}
           unreadCount={0}
           onMenuPress={() => navigation?.openDrawer?.()}
           onSearchPress={() => navigation?.navigate?.('Search')}

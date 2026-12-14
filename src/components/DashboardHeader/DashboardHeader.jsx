@@ -1,5 +1,12 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Image,
+} from 'react-native';
+import { useSelector } from 'react-redux';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { useNavigation } from '@react-navigation/native';
@@ -7,14 +14,25 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import Colors from '../../themes/colors';
 import { FontFamily, FontSize } from '../../themes/typography';
+import { getUserAvatarUri, isValidImageUri } from '../../utils/avatar';
 
 const DashboardHeader = ({
-  unreadCount = 1,
+  unreadCount = 0,
   onSearchPress,
   onNotificationPress,
   onProfilePress,
+  profilePhoto,
 }) => {
   const navigation = useNavigation();
+  const user = useSelector(
+    state => state.user?.user || state.user?.profile || {},
+  );
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  const avatarUri =
+    (profilePhoto && isValidImageUri(profilePhoto) ? profilePhoto : null) ||
+    getUserAvatarUri(user);
+  const showAvatar = !!avatarUri && !photoFailed;
 
   const handleMenuPress = () => {
     if (navigation?.openDrawer) {
@@ -89,7 +107,15 @@ const DashboardHeader = ({
           onPress={onProfilePress}
           accessibilityLabel="Profile"
         >
-          <MaterialCommunityIcons name="account" size={20} color="#0A2240" />
+          {showAvatar ? (
+            <Image
+              source={{ uri: avatarUri }}
+              style={styles.profileImage}
+              onError={() => setPhotoFailed(true)}
+            />
+          ) : (
+            <MaterialCommunityIcons name="account" size={20} color="#0A2240" />
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -174,6 +200,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 4,
+    overflow: 'hidden',
+  },
+  profileImage: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
   },
 });
 

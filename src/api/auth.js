@@ -70,6 +70,9 @@ export const sendLoginOtp = async identifier => {
       return {
         success: true,
         challengeId: response.data.data?.challengeId,
+        // TEMPORARY (dev): backend returns the raw OTP so we can show it on
+        // the OTP screen instead of reading the email/SMS.
+        otp: response.data.data?.otp,
         message: response.data.message,
       };
     }
@@ -102,6 +105,7 @@ export const resendLoginOtp = async challengeId => {
       return {
         success: true,
         challengeId: response.data.data?.challengeId,
+        otp: response.data.data?.otp,
         message: response.data.message,
       };
     }
@@ -238,7 +242,15 @@ export const logout = async () => {
 // UPDATE USER
 // ==========================================
 
-const EDITABLE_FIELDS = ['name', 'phone', 'email', 'gender', 'roles', 'status'];
+const EDITABLE_FIELDS = [
+  'name',
+  'phone',
+  'email',
+  'gender',
+  'roles',
+  'status',
+  'profilePhoto',
+];
 
 const sanitizeUserPayload = data => {
   const payload = {};
@@ -427,7 +439,10 @@ const uploadFile = async (file, fieldName, endpoint, extraData = {}) => {
         success: true,
         data: response.data.data,
         imageUrl:
-          response.data.data?.imageUrl || response.data.data?.url || null,
+          response.data.data?.imageUrl ||
+          response.data.data?.secure_url ||
+          response.data.data?.url ||
+          null,
         publicId: response.data.data?.publicId || null,
         message: response.data.message || 'Upload successful',
       };

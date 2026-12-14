@@ -22,7 +22,7 @@ const RoleDashboard = ({
   alerts = [],
   recentTitle = 'Recent',
   recent = [],
-  unreadCount = 2,
+  unreadCount = 0,
 }) => {
   const go = (route, params) => route && navigation?.navigate?.(route, params);
 

@@ -1,0 +1,70 @@
+import { createAxiosInstance } from './apiConfig';
+
+// Backend: ambar-ai-backend/routes/company.routes.js → /api/v1/companies
+const companyApi = createAxiosInstance('companies');
+// Backend: ambar-ai-backend/routes/customer.routes.js → /api/v1/customers
+const customerApi = createAxiosInstance('customers');
+// Backend: ambar-ai-backend/routes/user.routes.js → /api/v1/users
+const userApi = createAxiosInstance('users');
+// Backend: ambar-ai-backend/routes/material.routes.js → /api/v1/materials
+const materialApi = createAxiosInstance('materials');
+
+const normalizeResponse = response => {
+  const body = response?.data || {};
+  return {
+    success: body.success !== false,
+    data: body.data ?? null,
+    message: body.message || '',
+    pagination: body.meta?.pagination ?? body.pagination ?? null,
+    status: response?.status ?? 200,
+  };
+};
+
+const normalizeError = error => ({
+  success: false,
+  data: null,
+  message:
+    error?.response?.data?.message ||
+    error?.message ||
+    'Something went wrong. Please try again.',
+  status: error?.response?.status ?? null,
+});
+
+const get = async (api, path, config = {}) => {
+  try {
+    const response = await api.get(path, config);
+    return normalizeResponse(response);
+  } catch (error) {
+    return normalizeError(error);
+  }
+};
+
+/**
+ * Companies (facilities) list.
+ * @param {Record<string, string | number | undefined>} [params]
+ */
+export const getCompanies = (params = {}) =>
+  get(companyApi, '/', {
+    params: { isPagination: 'false', status: 'ACTIVE', ...params },
+  });
+
+/**
+ * Customers (parties) list.
+ * @param {Record<string, string | number | undefined>} [params]
+ */
+export const getCustomers = (params = {}) =>
+  get(customerApi, '/', {
+    params: { isPagination: 'false', status: 'ACTIVE', ...params },
+  });
+
+/**
+ * Active Dispatch Managers list (Transport Manager assign flow).
+ */
+export const getDispatchManagers = () => get(userApi, '/dispatch-managers');
+
+/**
+ * Units list (distinct defaultUnit from active materials).
+ */
+export const getUnits = () => get(materialApi, '/units');
+
+export default { getCompanies, getCustomers, getDispatchManagers, getUnits };

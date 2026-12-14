@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,88 +6,103 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
-  Platform,
   TextInput,
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 
-const TODAYS_ENTRIES = [
-  {
-    id: 'e1',
-    number: 'UP32 CN 4418',
-    type: 'Truck',
-    driver: 'Rajesh Kumar',
-    company: 'ABC Logistics',
-    entryTime: '09:15 AM',
-    entryDate: '04 Dec, 2026',
-    status: 'inside',
-    statusColor: colors.success,
-  },
-  {
-    id: 'e2',
-    number: 'MH12 PQ 9021',
-    type: 'Container',
-    driver: 'Amit Singh',
-    company: 'XYZ Transport',
-    entryTime: '10:30 AM',
-    entryDate: '04 Dec, 2026',
-    status: 'inside',
-    statusColor: colors.success,
-  },
-  {
-    id: 'e3',
-    number: 'DL01 GB 5520',
-    type: 'Tempo',
-    driver: 'Suresh Yadav',
-    company: 'Delhi Goods',
-    entryTime: '11:45 AM',
-    entryDate: '04 Dec, 2026',
-    status: 'inside',
-    statusColor: colors.success,
-  },
-  {
-    id: 'e4',
-    number: 'HR55 AK 7781',
-    type: 'Mini Truck',
-    driver: 'Vikram Raj',
-    company: 'Haryana Freight',
-    entryTime: '02:00 PM',
-    entryDate: '04 Dec, 2026',
-    status: 'pending',
-    statusColor: colors.warning,
-  },
-  {
-    id: 'e5',
-    number: 'PB07 WX 1234',
-    type: 'Container',
-    driver: 'Vikram Singh',
-    company: 'Punjab Freight',
-    entryTime: '03:15 PM',
-    entryDate: '04 Dec, 2026',
-    status: 'inside',
-    statusColor: colors.success,
-  },
-];
+import { getTripsByStatus } from '../../../../api/trips';
+import {
+  GATE_TODAY_STATUSES,
+  formatGateDate,
+  formatGateTime,
+  movementLabel,
+  startOfTodayISO,
+  tripCompanyName,
+  tripCustomerName,
+  tripDriverName,
+  tripVehicleNumber,
+} from '../../../../utils/gateTrip';
+
+const toEntryRow = trip => {
+  const isExited = trip.status === 'GATE_OUT_COMPLETE';
+  const isPending = trip.status === 'BILL_GENERATED';
+  const status = isExited ? 'exited' : isPending ? 'pending' : 'inside';
+  const at = trip.gateInAt || trip.arrivedAtFactoryAt || trip.createdAt;
+
+  return {
+    id: trip.id,
+    trip,
+    tripNumber: trip.tripNumber || '-',
+    number: tripVehicleNumber(trip),
+    type: movementLabel(trip.movementCategory),
+    driver: tripDriverName(trip),
+    company: tripCompanyName(trip),
+    customer: tripCustomerName(trip),
+    location: tripCustomerName(trip),
+    entryTime: formatGateTime(at),
+    entryDate: formatGateDate(at),
+    status,
+    statusColor: isExited
+      ? colors.textMuted
+      : isPending
+        ? colors.warning
+        : colors.success,
+  };
+};
 
 const TodaysEntriesScreen = ({ navigation }) => {
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [searchText, setSearchText] = useState('');
 
+  const loadEntries = useCallback(async () => {
+    const result = await getTripsByStatus(GATE_TODAY_STATUSES, {
+      startDate: startOfTodayISO(),
+    });
+
+    if (result.success) {
+      setEntries(
+        (Array.isArray(result.data) ? result.data : []).map(toEntryRow),
+      );
+    } else {
+      Alert.alert('Error', result.message || 'Entries load nahi ho payi.');
+    }
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadEntries();
+    }, [loadEntries]),
+  );
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    loadEntries();
+  };
+
   const filteredEntries = useMemo(() => {
-    if (!searchText.trim()) return TODAYS_ENTRIES;
+    if (!searchText.trim()) return entries;
     const q = searchText.toLowerCase();
-    return TODAYS_ENTRIES.filter(
+    return entries.filter(
       v =>
         v.number.toLowerCase().includes(q) ||
         v.driver.toLowerCase().includes(q) ||
-        v.company.toLowerCase().includes(q),
+        v.company.toLowerCase().includes(q) ||
+        v.tripNumber.toLowerCase().includes(q),
     );
-  }, [searchText]);
+  }, [entries, searchText]);
 
   return (
     <AppLayout>
@@ -103,6 +118,9 @@ const TodaysEntriesScreen = ({ navigation }) => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
         >
           {/* Search Section */}
           <View style={styles.searchSection}>
@@ -134,7 +152,12 @@ const TodaysEntriesScreen = ({ navigation }) => {
               </Text>
             </View>
 
-            {filteredEntries.length === 0 ? (
+            {loading ? (
+              <View style={styles.loadingWrap}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={styles.loadingText}>Loading entries...</Text>
+              </View>
+            ) : filteredEntries.length === 0 ? (
               <View style={styles.emptyState}>
                 <MaterialCommunityIcons
                   name="truck-off-outline"
@@ -162,7 +185,7 @@ const TodaysEntriesScreen = ({ navigation }) => {
                   <View style={styles.entryLeft}>
                     <Text style={styles.entryNumber}>{entry.number}</Text>
                     <Text style={styles.entryType}>
-                      {entry.type} • {entry.company}
+                      {entry.tripNumber} • {entry.type}
                     </Text>
                     <Text style={styles.entryDriver}>
                       Driver: {entry.driver}
@@ -180,7 +203,11 @@ const TodaysEntriesScreen = ({ navigation }) => {
                       ]}
                     >
                       <Text style={styles.statusText}>
-                        {entry.status === 'inside' ? 'Inside' : 'Pending'}
+                        {entry.status === 'inside'
+                          ? 'Inside'
+                          : entry.status === 'pending'
+                            ? 'Pending'
+                            : 'Exited'}
                       </Text>
                     </View>
                   </View>
@@ -359,6 +386,15 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: 32,
+  },
+  loadingWrap: {
+    alignItems: 'center',
+    paddingVertical: 48,
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: FontSize?.sm || 13,
+    color: colors.textSecondary,
   },
 });
 
