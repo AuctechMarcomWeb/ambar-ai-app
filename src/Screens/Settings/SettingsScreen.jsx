@@ -18,6 +18,7 @@ import BackHeader from '../../components/BackHeader/BackHeader';
 import { logout } from '../../redux/slice/userSlice';
 import { clearCachedToken } from '../../api/apiConfig';
 import { navigateTo } from '../../navigation/navigationRef';
+import { APP_VERSION } from '../../utils/appInfo';
 
 const SettingsScreen = ({ navigation }) => {
   const dispatch = useDispatch();
@@ -91,9 +92,7 @@ const SettingsScreen = ({ navigation }) => {
             <TouchableOpacity
               style={styles.row}
               activeOpacity={0.72}
-              onPress={() =>
-                Alert.alert('Terms & Privacy', 'Navigate to Terms & Privacy')
-              }
+              onPress={() => navigation?.navigate?.('Terms')}
             >
               <View style={styles.rowLeft}>
                 <View style={styles.greenIconBox}>
@@ -104,7 +103,7 @@ const SettingsScreen = ({ navigation }) => {
                   />
                 </View>
                 <View>
-                  <Text style={styles.label}>Terms & Privacy</Text>
+                  <Text style={styles.label}>Terms & Conditions</Text>
                   <Text style={styles.subLabel}>
                     Policy and usage guidelines
                   </Text>
@@ -123,7 +122,7 @@ const SettingsScreen = ({ navigation }) => {
             <TouchableOpacity
               style={styles.row}
               activeOpacity={0.72}
-              onPress={() => Alert.alert('About', 'App Version 1.0.0')}
+              onPress={() => navigation?.navigate?.('About')}
             >
               <View style={styles.rowLeft}>
                 <View style={styles.greenIconBox}>
@@ -139,7 +138,7 @@ const SettingsScreen = ({ navigation }) => {
                 </View>
               </View>
               <View style={styles.versionBadge}>
-                <Text style={styles.versionText}>v1.0.0</Text>
+                <Text style={styles.versionText}>v{APP_VERSION}</Text>
               </View>
             </TouchableOpacity>
           </View>

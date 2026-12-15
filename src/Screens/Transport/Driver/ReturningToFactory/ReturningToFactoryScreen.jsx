@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -11,22 +11,57 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
+import { getMyActiveTrip, updateDriverStatus } from '../../../../api/trips';
+import { tripVehicleNumber, tripDriverName, tripCustomerName } from '../../../../utils/gateTrip';
 
 const ReturningToFactoryScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
+  const [trip, setTrip] = useState(null);
 
-  const handleStartReturn = () => {
+  useFocusEffect(
+    useCallback(() => {
+      getMyActiveTrip().then(res => setTrip(res.success ? res.data : null));
+    }, []),
+  );
+
+  // UNLOADING_COMPLETE → RETURN_TO_FACTORY → (reached) TRIP_COMPLETE
+  const returning = trip?.status === 'RETURN_TO_FACTORY';
+
+  const handleStartReturn = async () => {
+    if (loading) return;
+    if (!trip?.id) {
+      Alert.alert('No Active Trip', 'No active trip found.');
+      return;
+    }
+    const action = returning ? 'ARRIVED_AT_FACTORY_FINAL' : 'RETURN_TO_FACTORY';
+    if (!returning && trip.status !== 'UNLOADING_COMPLETE') {
+      Alert.alert('Not Allowed', 'Complete unloading first.');
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const res = await updateDriverStatus({ tripId: trip.id, action });
+      if (!res.success) {
+        Alert.alert('Update Failed', res.message || 'Could not update trip.');
+        return;
+      }
+      if (returning) {
+        Alert.alert('Trip Completed', 'You have reached the factory. Trip closed.');
+        navigation?.navigate?.('DriverDashboard');
+      } else {
+        Alert.alert('Return Journey Started', 'Return time recorded.');
+        setTrip(res.data || trip);
+      }
+    } finally {
       setLoading(false);
-      Alert.alert('Return Journey Started', 'Return time and GPS location recorded');
-      navigation?.navigate?.('ReachedFactory');
-    }, 1000);
+    }
   };
 
   return (
@@ -70,7 +105,7 @@ const ReturningToFactoryScreen = ({ navigation }) => {
               />
               <View style={styles.statusTextWrap}>
                 <Text style={styles.statusLabel}>Vehicle Number</Text>
-                <Text style={styles.statusValue}>UP32 CN 4418</Text>
+                <Text style={styles.statusValue}>{tripVehicleNumber(trip)}</Text>
               </View>
             </View>
             <View style={styles.divider} />
@@ -83,7 +118,7 @@ const ReturningToFactoryScreen = ({ navigation }) => {
               />
               <View style={styles.statusTextWrap}>
                 <Text style={styles.statusLabel}>Driver</Text>
-                <Text style={styles.statusValue}>Rajesh Kumar</Text>
+                <Text style={styles.statusValue}>{tripDriverName(trip)}</Text>
               </View>
             </View>
             <View style={styles.divider} />
@@ -96,7 +131,7 @@ const ReturningToFactoryScreen = ({ navigation }) => {
               />
               <View style={styles.statusTextWrap}>
                 <Text style={styles.statusLabel}>Customer</Text>
-                <Text style={styles.statusValue}>Acme Construction</Text>
+                <Text style={styles.statusValue}>{tripCustomerName(trip)}</Text>
               </View>
             </View>
           </View>
@@ -170,7 +205,7 @@ const ReturningToFactoryScreen = ({ navigation }) => {
                       color={colors.textInverse}
                     />
                     <Text style={styles.btnText}>
-                      Start Return to Factory
+                      {returning ? 'Reached Factory – Close Trip' : 'Start Return to Factory'}
                     </Text>
                   </>
                 )}

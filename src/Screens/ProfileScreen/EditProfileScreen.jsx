@@ -69,7 +69,7 @@ const EditProfileScreen = ({ route, navigation }) => {
         type === 'camera' ? picker.launchCamera : picker.launchImageLibrary;
 
       if (typeof fn !== 'function') {
-        Alert.alert('Photo', 'Image picker available nahi hai.');
+        Alert.alert('Photo', 'Image picker is not available.');
         return;
       }
 
@@ -98,7 +98,7 @@ const EditProfileScreen = ({ route, navigation }) => {
           if (response?.errorCode) {
             Alert.alert(
               'Photo',
-              response.errorMessage || 'Photo select nahi ho paya.',
+              response.errorMessage || 'Could not select photo.',
             );
             return;
           }
@@ -111,7 +111,7 @@ const EditProfileScreen = ({ route, navigation }) => {
       );
     } catch (error) {
       console.warn('Image picker error:', error?.message);
-      Alert.alert('Photo', 'Camera/Gallery open nahi ho paya.');
+      Alert.alert('Photo', 'Could not open camera/gallery.');
     }
   };
 
@@ -183,7 +183,7 @@ const EditProfileScreen = ({ route, navigation }) => {
           const result = await updateUserById(user.id, payload);
           if (result?.success && result?.user) {
             serverUser = result.user;
-            // Update ke baad profile API ek baar aur call — fresh data Redux me
+            // After update, call the profile API once more — fresh data into Redux
             try {
               const refreshed = await getProfile();
               if (refreshed?.success && refreshed.user) {

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
   FlatList,
+  RefreshControl,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -52,14 +53,35 @@ const TABS = [
 
 const NotificationsScreen = ({ navigation }) => {
   const dispatch = useDispatch();
-  const { myNotifications, me, meLabel } = useWorkflow();
+  const workflow = useWorkflow();
+  const { myNotifications = [], me, meLabel } = workflow || {};
   const [tab, setTab] = useState('all');
+  const [refreshing, setRefreshing] = useState(false);
 
   const data = myNotifications.filter(n => {
     if (tab === 'all') return true;
     if (tab === 'bad') return n.kind === 'bad';
     return n.kind !== 'bad';
   });
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const reloadFn =
+        workflow?.refreshNotifications ||
+        workflow?.refreshWorkflow ||
+        workflow?.fetchWorkflow ||
+        workflow?.reload;
+
+      if (typeof reloadFn === 'function') {
+        await reloadFn();
+      }
+    } finally {
+      setTimeout(() => {
+        setRefreshing(false);
+      }, 300);
+    }
+  }, [workflow]);
 
   const handleBack = () => {
     if (navigation?.canGoBack?.()) {
@@ -151,24 +173,8 @@ const NotificationsScreen = ({ navigation }) => {
           )}
         </View>
 
-        {/* Summary */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryIcon}>
-            <Icon name="bell-outline" size={22} color={colors.accent} />
-          </View>
-          <View style={styles.summaryInfo}>
-            <Text style={styles.summaryTitle}>
-              {myNotifications.length} notification
-              {myNotifications.length === 1 ? '' : 's'}
-            </Text>
-            <Text style={styles.summarySub} numberOfLines={1}>
-              {meLabel || 'Your role'} · Latest updates first
-            </Text>
-          </View>
-        </View>
-
         {/* Tabs */}
-        <View style={styles.tabs}>
+        {/* <View style={styles.tabs}>
           {TABS.map(t => {
             const active = tab === t.key;
             return (
@@ -184,7 +190,7 @@ const NotificationsScreen = ({ navigation }) => {
               </TouchableOpacity>
             );
           })}
-        </View>
+        </View> */}
 
         <FlatList
           data={data}
@@ -192,6 +198,14 @@ const NotificationsScreen = ({ navigation }) => {
           keyExtractor={item => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[colors.primary || '#1E9E3A']}
+              tintColor={colors.primary || '#1E9E3A'}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
               <View style={styles.emptyIcon}>
@@ -227,6 +241,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 13,
   },
 
   headerBtn: {
@@ -341,6 +356,7 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingBottom: 28,
+    flexGrow: 1,
   },
 
   card: {

@@ -165,7 +165,7 @@ const LoginScreen = ({ navigation }) => {
 
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>Mobile Number</Text>
-              {/* Focus par elevation/shadow nahi: Android keyboard band ho jata hai */}
+              {/* No elevation/shadow on focus: it closes the Android keyboard */}
               <View
                 style={[
                   styles.phoneBox,

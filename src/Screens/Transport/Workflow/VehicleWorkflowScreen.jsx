@@ -1,66 +1,141 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+// Vehicle Workflow – live pipeline from the real /trips API (no mock data).
+// Tap a vehicle → opens the screen where the responsible role acts on it.
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSelector } from 'react-redux';
 
 import Colors from '../../../themes/colors';
-import useWorkflow, { useNow } from '../../../hooks/useWorkflow';
-import { FLOWS, ROLE, ROLE_LABEL, isElevated, isOpen, isLate, ownerOf } from '../../../utils/workflow';
+import { useNow } from '../../../hooks/useWorkflow';
+import { FLOWS, ROLE, ROLE_LABEL, isElevated, minsSince, fmtDur, normalizeRole } from '../../../utils/workflow';
+import { getPrimaryRole } from '../../../config/roles';
 import { DashboardShell } from '../../../components/Workflow/Shells';
-import { SectionCard, PipelineStrip, VehicleCard, InfoNote, EmptyState, PrimaryButton } from '../../../components/Workflow/WorkflowUI';
-import { VehicleActionSheet, TimelineSheet, RegisterVehicleSheet } from '../../../components/Workflow/WorkflowSheets';
+import { SectionCard, InfoNote, EmptyState, Pill, SlaBar } from '../../../components/Workflow/WorkflowUI';
+import { getTrips } from '../../../api/trips';
+import { getTripStatusLabel } from '../../../utils/trip';
+import { tripTime, startOfDayMs } from '../../../utils/tripDashboard';
+import { tripVehicleNumber, tripDriverName, tripCustomerName } from '../../../utils/gateTrip';
+
+const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
+
+// Factory stages (status → owner, SLA, timer start, action screen)
+const STAGES = [
+  { status: 'ARRIVED_AT_FACTORY', label: 'At gate', owner: ROLE.GATE, sla: 30, since: 'arrivedAtFactoryAt', route: 'ArrivedAtFactory' },
+  { status: 'GATE_IN_COMPLETE', label: 'Allocation', owner: ROLE.TM, sla: 30, since: 'gateInAt', route: 'VehicleAssignment' },
+  { status: 'TRIP_ASSIGNED', label: 'Loading', owner: ROLE.DM, sla: 180, since: 'assignedAt', route: 'MaterialLoading' },
+  { status: 'LOADING_COMPLETE', label: 'Accounts', owner: ROLE.AC, sla: 30, since: 'loadingAt', route: 'BillingInvoice' },
+  { status: 'BILL_GENERATED', label: 'Exit', owner: ROLE.GATE, sla: 30, since: 'billGeneratedAt', route: 'VehicleExit' },
+];
+const STAGE_BY_STATUS = Object.fromEntries(STAGES.map(s => [s.status, s]));
+const FACTORY_STATUSES = STAGES.map(s => s.status);
+const EXITED_STATUSES = ['GATE_OUT_COMPLETE', 'IN_TRANSIT', 'ARRIVED_AT_CUSTOMER', 'UNLOADING_COMPLETE', 'RETURN_TO_FACTORY', 'TRIP_COMPLETE'];
 
 const FILTERS = [
   { key: 'mine', label: 'My action' },
   { key: 'open', label: 'Active' },
   { key: 'late', label: 'Overdue' },
-  { key: 'closed', label: 'Exited' },
+  { key: 'closed', label: 'Exited today' },
 ];
 
+const toRow = (trip, now) => {
+  const stage = STAGE_BY_STATUS[trip.status] || null;
+  const since = stage ? tripTime(trip[stage.since] || trip.createdAt) : 0;
+  const mins = since ? minsSince(since, now) : 0;
+  return {
+    id: trip.id,
+    trip,
+    status: trip.status,
+    stage,
+    no: tripVehicleNumber(trip),
+    tripNumber: trip.tripNumber || '-',
+    driver: tripDriverName(trip),
+    customer: tripCustomerName(trip),
+    movement: trip.movementCategory || '',
+    mins,
+    late: Boolean(stage && mins > stage.sla),
+    acked: Boolean(trip.delayAcknowledgedAt && tripTime(trip.delayAcknowledgedAt) >= since),
+    gateOutAt: tripTime(trip.gateOutAt),
+  };
+};
+
 const VehicleWorkflowScreen = ({ navigation, route }) => {
-  const { vehicles, me } = useWorkflow();
+  const me = useSelector(s => normalizeRole(getPrimaryRole(s.user?.user || s.user?.profile)));
   const now = useNow();
-  const [cat, setCat] = useState(route?.params?.cat || (me === ROLE.UM ? 'Inward' : 'Outward'));
-  const defaultFilter = isElevated(me) || me === ROLE.GATE ? 'open' : 'mine';
-  const [filter, setFilter] = useState(route?.params?.filter || defaultFilter);
-  const [actionV, setActionV] = useState(null);
-  const [timelineV, setTimelineV] = useState(null);
-  const [register, setRegister] = useState(null);
-  const canRegister = me === ROLE.GATE || isElevated(me);
+  const elevated = isElevated(me);
+  const [cat, setCat] = useState(route?.params?.cat || 'Outward');
+  const [filter, setFilter] = useState(route?.params?.filter || (elevated || me === ROLE.GATE ? 'open' : 'mine'));
+  const [trips, setTrips] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    const [openRes, exitedRes] = await Promise.all([
+      getTrips({ isPagination: 'false', status: FACTORY_STATUSES.join(',') }),
+      getTrips({ isPagination: 'false', status: EXITED_STATUSES.join(','), startDate: new Date(startOfDayMs()).toISOString() }),
+    ]);
+    const rows = r => (r.success && Array.isArray(r.data) ? r.data : []);
+    const byId = new Map();
+    [...rows(openRes), ...rows(exitedRes)].forEach(t => byId.set(t.id, t));
+    setTrips([...byId.values()]);
+    setLoading(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const all = useMemo(() => trips.map(t => toRow(t, now)), [trips, now]);
+
+  // Trips without movement category (gate-in pending) show in both tabs
+  const inCat = useCallback(r => !r.movement || r.movement === CAT_MOVEMENT[cat], [cat]);
 
   const list = useMemo(() => {
-    const vs = vehicles.filter(v => v.cat === cat);
+    const vs = all.filter(inCat);
+    const open = vs.filter(r => r.stage);
     switch (filter) {
       case 'mine':
-        return vs.filter(v => isOpen(v) && (isElevated(me) || ownerOf(v) === me));
+        return open.filter(r => elevated || r.stage.owner === me);
       case 'late':
-        return vs.filter(v => isLate(v, now));
+        return open.filter(r => r.late);
       case 'closed':
-        return vs.filter(v => !isOpen(v));
+        return vs.filter(r => !r.stage && r.gateOutAt).sort((a, b) => b.gateOutAt - a.gateOutAt);
       default:
-        return vs.filter(isOpen);
+        return open.sort((a, b) => b.mins - a.mins);
     }
-  }, [vehicles, cat, filter, me, now]);
+  }, [all, inCat, filter, elevated, me]);
 
   const counts = useMemo(
     () => ({
-      Outward: vehicles.filter(v => v.cat === 'Outward' && isOpen(v)).length,
-      Inward: vehicles.filter(v => v.cat === 'Inward' && isOpen(v)).length,
+      Outward: all.filter(r => r.stage && (!r.movement || r.movement === 'OUTLOADING')).length,
+      Inward: all.filter(r => r.stage && (!r.movement || r.movement === 'INLOADING')).length,
     }),
-    [vehicles],
+    [all],
   );
 
+  const pipeline = STAGES.map(s => {
+    const rows = all.filter(r => inCat(r) && r.status === s.status);
+    return { ...s, count: rows.length, late: rows.filter(r => r.late).length };
+  });
+
+  const openRow = r => {
+    if (r.stage?.route) navigation?.navigate?.(r.stage.route);
+    else navigation?.navigate?.('LiveTrips');
+  };
+
   return (
-    <DashboardShell navigation={navigation} active="VehicleWorkflow">
+    <DashboardShell navigation={navigation} active="VehicleWorkflow" onRefresh={load}>
       <View style={styles.titleRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Vehicle Workflow</Text>
-          <Text style={styles.sub}>{ROLE_LABEL[me]} · buttons enabled only for the responsible role</Text>
+          <Text style={styles.sub}>{ROLE_LABEL[me] || 'User'} · tap a vehicle to open its action screen</Text>
         </View>
       </View>
 
       {/* Category tabs */}
       <View style={styles.seg}>
-        {Object.keys(FLOWS).map(k => {
+        {Object.keys(CAT_MOVEMENT).map(k => {
           const on = k === cat;
           return (
             <TouchableOpacity key={k} activeOpacity={0.85} onPress={() => setCat(k)} style={[styles.segItem, on && styles.segOn]}>
@@ -78,13 +153,18 @@ const VehicleWorkflowScreen = ({ navigation, route }) => {
         <Text style={{ fontWeight: '800' }}>{cat.toUpperCase()}</Text> – {FLOWS[cat].help}
       </InfoNote>
 
+      {/* Stage pipeline (live counts) */}
       <SectionCard title="Stage pipeline" icon="transit-connection-variant" tone="navy">
-        <PipelineStrip cat={cat} vehicles={vehicles} now={now} />
+        <View style={styles.pipe}>
+          {pipeline.map(p => (
+            <TouchableOpacity key={p.status} activeOpacity={0.8} onPress={() => navigation?.navigate?.(p.route)} style={styles.pipeItem}>
+              <Text style={[styles.pipeCount, p.late ? { color: Colors.danger } : null]}>{p.count}</Text>
+              <Text style={styles.pipeLabel} numberOfLines={1}>{p.label}</Text>
+              {p.late ? <Text style={styles.pipeLate}>{p.late} late</Text> : null}
+            </TouchableOpacity>
+          ))}
+        </View>
       </SectionCard>
-
-      {canRegister ? (
-        <PrimaryButton label={`Register ${cat} vehicle`} icon="plus-circle-outline" onPress={() => setRegister(cat)} style={{ marginBottom: 12 }} />
-      ) : null}
 
       {/* Filters */}
       <View style={styles.filters}>
@@ -99,16 +179,43 @@ const VehicleWorkflowScreen = ({ navigation, route }) => {
       </View>
 
       <SectionCard title={`${list.length} vehicle${list.length === 1 ? '' : 's'}`} icon="truck-outline" tone="purple">
-        {list.length ? (
-          list.map(v => <VehicleCard key={v.id} v={v} now={now} me={me} onAction={setActionV} onTimeline={setTimelineV} />)
+        {loading ? (
+          <ActivityIndicator color={Colors.primary} style={{ paddingVertical: 24 }} />
+        ) : list.length ? (
+          list.map(r => (
+            <TouchableOpacity key={r.id} activeOpacity={0.85} onPress={() => openRow(r)} style={styles.row}>
+              <View style={styles.rowTop}>
+                <View style={styles.icon}>
+                  <MaterialCommunityIcons name="truck-outline" size={20} color={Colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.no}>{r.no}</Text>
+                  <Text style={styles.meta} numberOfLines={1}>
+                    {r.tripNumber} · {r.driver} · {r.customer}
+                  </Text>
+                </View>
+                <Pill
+                  label={r.stage ? r.stage.label : getTripStatusLabel(r.status)}
+                  tone={!r.stage ? 'green' : r.late ? (r.acked ? 'gold' : 'red') : 'purple'}
+                />
+              </View>
+              {r.stage ? (
+                <>
+                  <Text style={styles.owner}>
+                    With {ROLE_LABEL[r.stage.owner] || r.stage.owner} · {fmtDur(r.mins)}
+                    {r.late ? (r.acked ? ' · delay acknowledged' : ' · overdue') : ''}
+                  </Text>
+                  <SlaBar elapsed={r.mins} limit={r.stage.sla} />
+                </>
+              ) : (
+                <Text style={styles.owner}>{getTripStatusLabel(r.status)}</Text>
+              )}
+            </TouchableOpacity>
+          ))
         ) : (
           <EmptyState text={filter === 'mine' ? 'Nothing pending with you 🎉' : 'No vehicles here'} />
         )}
       </SectionCard>
-
-      <VehicleActionSheet vehicle={actionV} onClose={() => setActionV(null)} />
-      <TimelineSheet vehicle={timelineV} onClose={() => setTimelineV(null)} />
-      <RegisterVehicleSheet category={register} onClose={() => setRegister(null)} onDone={() => setFilter('open')} />
     </DashboardShell>
   );
 };
@@ -123,10 +230,21 @@ const styles = StyleSheet.create({
   segText: { fontSize: 13.5, fontWeight: '800', color: Colors.textSecondary },
   segBadge: { minWidth: 20, paddingHorizontal: 5, height: 20, borderRadius: 10, backgroundColor: Colors.cardColorLight, alignItems: 'center', justifyContent: 'center' },
   segBadgeText: { fontSize: 11, fontWeight: '800', color: Colors.textSecondary },
+  pipe: { flexDirection: 'row', gap: 6 },
+  pipeItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 10, backgroundColor: Colors.cardColorLight, borderWidth: 1, borderColor: Colors.neutral.border },
+  pipeCount: { fontSize: 18, fontWeight: '800', color: Colors.TitleColor },
+  pipeLabel: { fontSize: 10.5, fontWeight: '700', color: Colors.textSecondary, marginTop: 2 },
+  pipeLate: { fontSize: 9.5, fontWeight: '800', color: Colors.danger, marginTop: 2 },
   filters: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
   filter: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: Colors.cardColor, borderWidth: 1, borderColor: Colors.neutral.border },
   filterOn: { backgroundColor: Colors.primary2, borderColor: Colors.primary2 },
   filterText: { fontSize: 12, fontWeight: '700', color: Colors.SecondTitleColor },
+  row: { backgroundColor: Colors.cardColorLight, borderRadius: 14, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: Colors.neutral.border },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
+  icon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.successBg, alignItems: 'center', justifyContent: 'center' },
+  no: { fontSize: 15, fontWeight: '800', color: Colors.TitleColor },
+  meta: { fontSize: 11.5, color: Colors.textSecondary, marginTop: 1 },
+  owner: { fontSize: 12, fontWeight: '700', color: Colors.SecondTitleColor, marginBottom: 6 },
 });
 
 export default VehicleWorkflowScreen;

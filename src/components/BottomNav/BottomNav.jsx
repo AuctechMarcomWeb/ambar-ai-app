@@ -115,24 +115,13 @@ const ROLE_TABS = {
   [ROLE.ADMIN]: ADMIN_TABS,
   [ROLE.DIRECTOR]: ADMIN_TABS,
   [ROLE.HOD]: ADMIN_TABS,
-  [ROLE.TM]: [
-    'TransportManagerDashboard',
-    'VehicleWorkflow',
-    'LiveTrips',
-    'Reports',
-    'More',
-  ],
-  [ROLE.DM]: ['DispatchManagerDashboard', 'VehicleWorkflow', 'Reports', 'More'],
-  [ROLE.UM]: ['VehicleWorkflow', 'Reports', 'More'],
-  [ROLE.AC]: ['AccountsDashboard', 'BillingInvoice', 'Reports', 'More'],
-  [ROLE.EMPLOYEE]: ['Dashboard', 'Reports', 'More'],
-  [ROLE.GATE]: [
-    'GateDashboard',
-    'VehicleEntry',
-    'VehicleExit',
-    'Reports',
-    'More',
-  ],
+  // Reports only for Admin / Director / HOD (ADMIN_TABS)
+  [ROLE.TM]: ['TransportManagerDashboard', 'VehicleWorkflow', 'LiveTrips', 'More'],
+  [ROLE.DM]: ['DispatchManagerDashboard', 'VehicleWorkflow', 'More'],
+  [ROLE.UM]: ['VehicleWorkflow', 'More'],
+  [ROLE.AC]: ['AccountsDashboard', 'BillingInvoice', 'More'],
+  [ROLE.EMPLOYEE]: ['Dashboard', 'More'],
+  [ROLE.GATE]: ['GateDashboard', 'VehicleEntry', 'VehicleExit', 'More'],
   [ROLE.DRIVER]: ['DriverDashboard', 'More'],
 };
 

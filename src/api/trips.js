@@ -133,6 +133,19 @@ export const assignTripToDispatch = payload =>
 export const startTripLoading = payload => post('/start-loading', payload);
 
 /**
+ * Dispatch edits TM details. Customer & delivery location are locked (backend rejects them).
+ * @param {{
+ *   tripId: string,
+ *   materialDescription?: string,
+ *   quantity?: number,
+ *   unit?: string,
+ *   remark?: string
+ * }} payload
+ */
+export const updateDispatchDetails = payload =>
+  post('/update-dispatch-details', payload);
+
+/**
  * @param {{
  *   tripId: string,
  *   actualMaterial: string,
@@ -166,7 +179,7 @@ export const getTrips = (params = {}) => get('/', { params });
 
 /**
  * Fetch trips for multiple statuses by calling the API separately for each
- * status (backend `status` query single value leta hai).
+ * status (backend `status` query takes a single value).
  *
  * @param {string[]} statuses
  * @param {Record<string, string | number | boolean | undefined>} [params]
@@ -216,6 +229,7 @@ export default {
   acknowledgeTripDelay,
   assignTripToDispatch,
   startTripLoading,
+  updateDispatchDetails,
   completeTripLoading,
   generateTripBill,
   getTrips,

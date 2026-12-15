@@ -60,8 +60,8 @@ const OtpScreen = ({ navigation, route }) => {
     return () => clearTimeout(timer);
   }, [secondsLeft]);
 
-  // Android: keyboard hide hone ke baad bhi input "focused" rehta hai,
-  // isliye pehle blur karke dobara focus karte hain
+  // Android: the input stays "focused" even after the keyboard hides,
+  // so we blur first and then focus again
   const openKeyboard = () => {
     const input = otpInputRef.current;
     if (!input) return;
@@ -148,7 +148,7 @@ const OtpScreen = ({ navigation, route }) => {
     const code = text.replace(/\D/g, '').slice(0, OTP_LENGTH);
     setOtp(code);
     if (error) setError('');
-    // 6th digit aate hi auto verify
+    // Auto verify as soon as the 6th digit is entered
     if (code.length === OTP_LENGTH && code !== otp) handleVerifyOtp(code);
   };
 

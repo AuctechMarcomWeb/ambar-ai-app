@@ -27,6 +27,7 @@ import InsideFactoryDetailsScreen from '../Screens/Transport/GateMan/InsideFacto
 import VehicleAssignmentScreen from '../Screens/Transport/TransportManager/VehicleAssignment/VehicleAssignmentScreen';
 import MaterialLoadingScreen from '../Screens/Transport/DispatchManager/MaterialLoading/MaterialLoadingScreen';
 import BillingInvoiceScreen from '../Screens/Transport/AccountsManager/BillingInvoice/BillingInvoiceScreen';
+import UnitMasterScreen from '../Screens/Masters/UnitMaster/UnitMasterScreen';
 import DriverDashboardScreen from '../Screens/Dashboard/DriverDashboardScreen/DriverDashboardScreen';
 import UnloadingCompletedScreen from '../Screens/Transport/Driver/UnloadingCompleted/UnloadingCompletedScreen';
 import ReturningToFactoryScreen from '../Screens/Transport/Driver/ReturningToFactory/ReturningToFactoryScreen';
@@ -42,6 +43,10 @@ import AlertDetails from '../Screens/Alerts/AlertDetails';
 import MaintenanceScreen from '../Screens/Maintenance/MaintenanceScreen';
 import MaintenanceDetails from '../Screens/Maintenance/MaintenanceDetails';
 import SettingsScreen from '../Screens/Settings/SettingsScreen';
+import AboutScreen from '../Screens/About/AboutScreen';
+import MyTripsScreen from '../Screens/Transport/Driver/MyTrips/MyTripsScreen';
+import MyTripDetailsScreen from '../Screens/Transport/Driver/MyTrips/MyTripDetailsScreen';
+import TermsScreen from '../Screens/Terms/TermsScreen';
 import AIAssistantScreen from '../Screens/AI/AIAssistantScreen';
 import ProfileScreen from '../Screens/ProfileScreen/ProfileScreen';
 import EditProfileScreen from '../Screens/ProfileScreen/EditProfileScreen';
@@ -52,6 +57,13 @@ import DispatchManagerDashboard from '../Screens/Dashboard/DispatchManagerDashbo
 import GateDashboard from '../Screens/Dashboard/GateDashboard/GateDashboard';
 import AccountsDashboard from '../Screens/Dashboard/AccountsDashboard/AccountsDashboard';
 import VehicleWorkflowScreen from '../Screens/Transport/Workflow/VehicleWorkflowScreen';
+import BillPendingScreen from '../Screens/Transport/AccountsManager/BillPending/BillPendingScreen';
+import BillHistoryScreen from '../Screens/Transport/AccountsManager/BillHistory/BillHistoryScreen';
+import PendingAssignmentScreen from '../Screens/Transport/TransportManager/PendingAssignment/PendingAssignmentScreen';
+import RecentMovementScreen from '../Screens/Transport/TransportManager/RecentMovement/RecentMovementScreen';
+import LoadingChecksScreen from '../Screens/Transport/DispatchManager/LoadingChecks/LoadingChecksScreen';
+import RecentlyLoadedScreen from '../Screens/Transport/DispatchManager/RecentlyLoaded/RecentlyLoadedScreen';
+import GateChecksScreen from '../Screens/Transport/GateMan/GateChecks/GateChecksScreen';
 import ArrivedAtFactoryScreen from '../Screens/Transport/GateMan/ArrivedAtFactory/ArrivedAtFactoryScreen';
 import VisitorLogScreen from '../Screens/Transport/GateMan/VisitorLog/VisitorLogScreen';
 import LiveTripsScreen from '../Screens/Transport/LiveTrips/LiveTripsScreen';
@@ -124,7 +136,7 @@ const MoreStack = () => (
 const AuthStack = ({ route }) => {
   const userRole = route?.params?.userRole || '';
 
-  // Role → home dashboard (backend enum values + purane aliases dono handle hote hain)
+  // Role → home dashboard (handles both backend enum values and old aliases)
   const getInitialRoute = role =>
     HOME_ROUTE[normalizeRole(role)] || 'Dashboard';
 
@@ -184,6 +196,18 @@ const AuthStack = ({ route }) => {
       />
       <Stack.Screen name="MaterialLoading" component={MaterialLoadingScreen} />
       <Stack.Screen name="BillingInvoice" component={BillingInvoiceScreen} />
+      <Stack.Screen name="UnitMaster" component={UnitMasterScreen} />
+      <Stack.Screen name="AccountsBillPending" component={BillPendingScreen} />
+      <Stack.Screen name="AccountsBillHistory" component={BillHistoryScreen} />
+      <Stack.Screen name="TMPendingAssignment" component={PendingAssignmentScreen} />
+      <Stack.Screen name="TMRecentMovement" component={RecentMovementScreen} />
+      <Stack.Screen name="DMLoadingChecks" component={LoadingChecksScreen} />
+      <Stack.Screen name="DMRecentlyLoaded" component={RecentlyLoadedScreen} />
+      <Stack.Screen name="GateChecks" component={GateChecksScreen} />
+      <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="DriverMyTrips" component={MyTripsScreen} />
+      <Stack.Screen name="DriverMyTripDetails" component={MyTripDetailsScreen} />
+      <Stack.Screen name="Terms" component={TermsScreen} />
       <Stack.Screen name="DriverDashboard" component={DriverDashboardScreen} />
       <Stack.Screen
         name="UnloadingCompleted"
@@ -292,7 +316,7 @@ const RootNavigation = () => {
   const { token, isAuthenticated, user } = useSelector(state => state.user);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Backend user.roles[] array hota hai; primary role nikal ke routing karo
+  // Backend user.roles[] is an array; pick the primary role and route on it
   const userRole = getPrimaryRole(user);
 
   useEffect(() => {

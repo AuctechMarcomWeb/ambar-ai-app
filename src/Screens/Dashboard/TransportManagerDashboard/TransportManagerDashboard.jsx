@@ -101,6 +101,7 @@ const TransportManagerDashboard = ({ navigation }) => {
       heightPct: pct(data.waiting.length, max),
       icon: 'clock-alert-outline',
       colors: Colors.gradients.gold,
+      route: 'VehicleAssignment',
     },
     {
       key: 'assigned',
@@ -109,6 +110,7 @@ const TransportManagerDashboard = ({ navigation }) => {
       heightPct: pct(data.assigned.length, max),
       icon: 'clipboard-check-outline',
       colors: Colors.gradients.green,
+      route: 'VehicleAssignment',
     },
     {
       key: 'dispatched',
@@ -117,6 +119,8 @@ const TransportManagerDashboard = ({ navigation }) => {
       heightPct: pct(data.loaded.length, max),
       icon: 'truck-fast-outline',
       colors: Colors.gradients.purple,
+      route: 'VehicleWorkflow',
+      params: { filter: 'open' },
     },
   ];
 
@@ -161,11 +165,16 @@ const TransportManagerDashboard = ({ navigation }) => {
           : 'clipboard-check-outline',
       iconColor: [Colors.success, Colors.info, Colors.accent][i],
       iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],
+      route: trip.status === 'LOADING_COMPLETE' ? 'VehicleWorkflow' : 'VehicleAssignment',
     }));
 
   return (
     <RoleDashboard
       navigation={navigation}
+      onRefresh={load}
+      alertsLink={{ route: 'TMPendingAssignment' }}
+      recentLink={{ route: 'TMRecentMovement' }}
+      barsLink={{ label: 'Workflow →', route: 'VehicleWorkflow' }}
       active="TransportManagerDashboard"
       unreadCount={0}
       tiles={tiles}

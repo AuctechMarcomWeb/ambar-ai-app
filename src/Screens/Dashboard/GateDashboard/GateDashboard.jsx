@@ -7,6 +7,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Dimensions,
+  RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
@@ -21,11 +22,14 @@ import {
   GATE_INSIDE_STATUSES,
   GATE_TODAY_STATUSES,
   formatGateTime,
-  startOfTodayISO,
   tripVehicleNumber,
   tripCustomerName,
 } from '../../../utils/gateTrip';
-import { sortByTimeDesc } from '../../../utils/tripDashboard';
+import {
+  EXITED_STATUSES,
+  fetchTripsToday,
+  sortByTimeDesc,
+} from '../../../utils/tripDashboard';
 
 const { width } = Dimensions.get('window');
 
@@ -101,8 +105,7 @@ const GATE_QUICK_ACTIONS = [
     icon: 'magnify',
     bg: Colors.infoBg,
     color: Colors.info,
-    route: 'Vehicles',
-    params: { focusSearch: true },
+    route: 'TodaysEntries',
   },
   {
     key: 'gate-pass',
@@ -110,8 +113,7 @@ const GATE_QUICK_ACTIONS = [
     icon: 'card-account-details-outline',
     bg: Colors.successBg,
     color: Colors.success,
-    route: 'Vehicles',
-    params: { filter: 'passes' },
+    route: 'TodaysEntries',
   },
   {
     key: 'inside-list',
@@ -119,8 +121,7 @@ const GATE_QUICK_ACTIONS = [
     icon: 'truck-check-outline',
     bg: Colors.warningBg,
     color: Colors.warning,
-    route: 'Vehicles',
-    params: { filter: 'inside' },
+    route: 'InsideFactory',
   },
   {
     key: 'gate-log',
@@ -128,8 +129,7 @@ const GATE_QUICK_ACTIONS = [
     icon: 'clipboard-text-clock-outline',
     bg: Colors.primaryLight,
     color: Colors.primary2,
-    route: 'Reports',
-    params: { type: 'gate_log' },
+    route: 'TodaysEntries',
   },
 ];
 
@@ -145,30 +145,36 @@ const GateDashboard = ({ navigation }) => {
     gateOut: [],
   });
 
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadCounts();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const loadCounts = useCallback(async () => {
-    const today = startOfTodayISO();
     const noPaging = { isPagination: 'false' };
-    const [arrivedRes, todayRes, insideRes, exitRes, gateOutRes] =
-      await Promise.all([
-        getTrips({ ...noPaging, status: 'ARRIVED_AT_FACTORY' }),
-        getTripsByStatus(GATE_TODAY_STATUSES, {
-          ...noPaging,
-          startDate: today,
-        }),
-        getTripsByStatus(GATE_INSIDE_STATUSES, noPaging),
-        getTrips({ ...noPaging, status: 'BILL_GENERATED' }),
-        getTrips({ ...noPaging, startDate: today, status: 'GATE_OUT_COMPLETE' }),
-      ]);
+    // today = gate-in today, gateOut = gate-out today (even if the trip moved on)
+    const [arrivedRes, today, insideRes, exitRes, gateOut] = await Promise.all([
+      getTrips({ ...noPaging, status: 'ARRIVED_AT_FACTORY' }),
+      fetchTripsToday(GATE_TODAY_STATUSES, 'gateInAt'),
+      getTripsByStatus(GATE_INSIDE_STATUSES, noPaging),
+      getTrips({ ...noPaging, status: 'BILL_GENERATED' }),
+      fetchTripsToday(EXITED_STATUSES, 'gateOutAt'),
+    ]);
 
     const rows = res =>
       res.success && Array.isArray(res.data) ? res.data : [];
 
     setTrips({
       arrived: rows(arrivedRes),
-      today: rows(todayRes),
+      today,
       inside: rows(insideRes),
       exitPending: rows(exitRes),
-      gateOut: rows(gateOutRes),
+      gateOut,
     });
   }, []);
 
@@ -193,6 +199,10 @@ const GateDashboard = ({ navigation }) => {
     }
     if (tile.id === 'inside') {
       return { ...tile, value: String(counts.inside).padStart(2, '0') };
+    }
+    if (tile.id === 'exit') {
+      // Bill generated → ready for Gate-Out
+      return { ...tile, subtitle: `(${counts.exitPending} ready to exit)` };
     }
     return tile;
   }).concat({
@@ -329,6 +339,14 @@ const GateDashboard = ({ navigation }) => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
       >
         <View style={styles.bodyContainer}>
           {/* Main Gate 2x2 Action & Count Tiles */}
@@ -385,7 +403,8 @@ const GateDashboard = ({ navigation }) => {
               </View>
               <TouchableOpacity
                 activeOpacity={0.75}
-                onPress={() => navigation?.navigate?.('ReportsList')}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  onPress={() => navigation?.navigate?.('TodaysEntries')}
               >
                 <Text style={styles.viewReportLink}>Gate Log →</Text>
               </TouchableOpacity>
@@ -439,7 +458,10 @@ const GateDashboard = ({ navigation }) => {
                 </View>
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={() => navigation?.navigate?.('More')}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  onPress={() =>
+                    navigation?.navigate?.('GateChecks')
+                  }
                 >
                   <Text style={styles.viewAllLink}>All →</Text>
                 </TouchableOpacity>
@@ -501,7 +523,10 @@ const GateDashboard = ({ navigation }) => {
                 </View>
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={() => navigation?.navigate?.('ReportsList')}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  onPress={() =>
+                    navigation?.navigate?.('TodaysEntries')
+                  }
                 >
                   <Text style={styles.viewAllLink}>All →</Text>
                 </TouchableOpacity>
@@ -694,6 +719,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   viewReportLink: {
+    paddingVertical: 4,
+    paddingHorizontal: 4,
     fontSize: 10,
     fontWeight: '700',
     color: Colors.accent,
@@ -782,7 +809,9 @@ const styles = StyleSheet.create({
     color: Colors.TitleColor,
   },
   viewAllLink: {
-    fontSize: 10,
+    paddingVertical: 4,
+    paddingLeft: 6,
+    fontSize: 12,
     fontWeight: '700',
     color: Colors.accent,
   },

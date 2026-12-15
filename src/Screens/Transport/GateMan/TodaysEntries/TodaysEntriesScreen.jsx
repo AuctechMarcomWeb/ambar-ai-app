@@ -8,7 +8,6 @@ import {
   StatusBar,
   TextInput,
   ActivityIndicator,
-  Alert,
   RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -19,13 +18,12 @@ import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 
-import { getTripsByStatus } from '../../../../api/trips';
+import { fetchTripsToday } from '../../../../utils/tripDashboard';
 import {
   GATE_TODAY_STATUSES,
   formatGateDate,
   formatGateTime,
   movementLabel,
-  startOfTodayISO,
   tripCompanyName,
   tripCustomerName,
   tripDriverName,
@@ -33,7 +31,7 @@ import {
 } from '../../../../utils/gateTrip';
 
 const toEntryRow = trip => {
-  const isExited = trip.status === 'GATE_OUT_COMPLETE';
+  const isExited = Boolean(trip.gateOutAt);
   const isPending = trip.status === 'BILL_GENERATED';
   const status = isExited ? 'exited' : isPending ? 'pending' : 'inside';
   const at = trip.gateInAt || trip.arrivedAtFactoryAt || trip.createdAt;
@@ -66,17 +64,9 @@ const TodaysEntriesScreen = ({ navigation }) => {
   const [searchText, setSearchText] = useState('');
 
   const loadEntries = useCallback(async () => {
-    const result = await getTripsByStatus(GATE_TODAY_STATUSES, {
-      startDate: startOfTodayISO(),
-    });
-
-    if (result.success) {
-      setEntries(
-        (Array.isArray(result.data) ? result.data : []).map(toEntryRow),
-      );
-    } else {
-      Alert.alert('Error', result.message || 'Entries load nahi ho payi.');
-    }
+    // Vehicles with gate-in today (incl. ones that already left / completed)
+    const rows = await fetchTripsToday(GATE_TODAY_STATUSES, 'gateInAt');
+    setEntries(rows.map(toEntryRow));
     setLoading(false);
     setRefreshing(false);
   }, []);

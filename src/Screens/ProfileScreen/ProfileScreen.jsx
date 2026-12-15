@@ -24,8 +24,8 @@ import { ROLE_LABELS, getPrimaryRole } from '../../config/roles';
 import { navigateTo } from '../../navigation/navigationRef';
 import { getUserAvatarUri } from '../../utils/avatar';
 
-// Profile API kai fields object bhejta hai (department, facility...).
-// Text me render karne se pehle readable string nikal lo.
+// Profile API sends some fields as objects (department, facility...).
+// Extract a readable string before rendering them in Text.
 const toDisplayText = value => {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string' || typeof value === 'number') {
@@ -58,9 +58,9 @@ const ProfileScreen = ({ route }) => {
   const dispatch = useDispatch();
   const storedUser = useSelector(state => state.user?.user);
 
-  // Profile API yahan baar-baar call nahi karte — data Redux/cache se aata hai.
-  // API sirf login/app-start pe ek baar call hota hai (RootNavigation bootstrap),
-  // aur update ke baad EditProfile save pe dobara call hota hai.
+  // Profile API is not called repeatedly here — data comes from Redux/cache.
+  // The API is called once on login/app start (RootNavigation bootstrap),
+  // and again after an update when EditProfile saves.
   // Redux user is the live source of truth; route params only seed it.
   const source = {
     ...(route?.params?.user || {}),
@@ -69,7 +69,7 @@ const ProfileScreen = ({ route }) => {
 
   const user = {
     name: source.name || 'User',
-    // Backend user.roles[] array me aata hai — primary role ka label dikhao
+    // Backend sends user.roles[] as an array — show the primary role's label
     role: ROLE_LABELS[getPrimaryRole(source)] || source.role || 'Team Member',
     employeeId:
       source.employeeId || source.userId || source.id || 'Not Available',
@@ -78,7 +78,7 @@ const ProfileScreen = ({ route }) => {
     department: toDisplayText(source.department) || 'Not Available',
     facility: toDisplayText(source.facility) || 'Not Available',
     shift: toDisplayText(source.shift) || 'Not Available',
-    // Backend `profilePhoto` bhejta hai; invalid/garbage values ignore hote hain.
+    // Backend sends `profilePhoto`; invalid/garbage values are ignored.
     avatar: getUserAvatarUri(source),
   };
 
@@ -95,19 +95,19 @@ const ProfileScreen = ({ route }) => {
   const handleEditProfile = () => {
     const userToEdit = { ...user };
     try {
-      // Local stack navigate + root ref, taaki nested navigator me bhi route mile.
+      // Local stack navigate + root ref, so the route resolves in nested navigators too.
       navigation?.navigate?.('EditProfile', { user: userToEdit });
       navigateTo('EditProfile', { user: userToEdit });
     } catch (error) {
       console.warn('Edit profile navigation error:', error?.message);
-      Alert.alert('Error', 'Edit profile screen open nahi ho paaya.');
+      Alert.alert('Error', 'Could not open the edit profile screen.');
     }
   };
 
   const handleLogout = () => {
     Alert.alert(
       'Logout',
-      'Kya aap sure hain ki aap account se logout karna chahte hain?',
+      'Are you sure you want to log out?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -121,7 +121,7 @@ const ProfileScreen = ({ route }) => {
               dispatch(logout());
             } catch (error) {
               console.error('Logout error:', error?.message);
-              Alert.alert('Error', 'Logout nahi ho paaya. Dobara try karein.');
+              Alert.alert('Error', 'Could not log out. Please try again.');
             }
           },
         },

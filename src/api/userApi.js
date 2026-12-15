@@ -2,7 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAxiosInstance } from './apiConfig';
 
-const BASE_URL = 'http://192.168.1.6:9004/api/v1';
+import { BASE_URL } from './apiConfig';
 
 let _cachedToken = null;
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -13,11 +13,14 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
+import { getMyActiveTrip, updateDriverStatus } from '../../../../api/trips';
+import { askForPhoto, uploadGatePhoto } from '../../../../utils/gateTrip';
 
 const UnloadingCompletedScreen = ({ navigation }) => {
   const [actualQuantity, setActualQuantity] = useState('');
@@ -25,32 +28,70 @@ const UnloadingCompletedScreen = ({ navigation }) => {
   const [customerOTP, setCustomerOTP] = useState('');
   const [photos, setPhotos] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [trip, setTrip] = useState(null);
 
-  const handlePhotoUpload = () => {
-    Alert.alert('Photo Upload', 'Select unloading proof photo from gallery');
-    setPhotos(prev => [...prev, 'photo_' + Date.now()]);
+  useFocusEffect(
+    useCallback(() => {
+      getMyActiveTrip().then(res => setTrip(res.success ? res.data : null));
+    }, []),
+  );
+
+  // Backend stores a single unloading photo – the latest photo is used
+  const handlePhotoUpload = async () => {
+    const uri = await askForPhoto('Unloading Photo');
+    if (uri) setPhotos([uri]);
   };
 
-  const handleSubmitUnloading = () => {
+  const handleSubmitUnloading = async () => {
+    if (loading) return;
+    if (!trip?.id) {
+      Alert.alert('No Active Trip', 'No active trip found for unloading.');
+      return;
+    }
+    if (trip.status !== 'ARRIVED_AT_CUSTOMER') {
+      Alert.alert('Not Allowed', 'Mark "Reached Customer" first, then complete unloading.');
+      return;
+    }
     if (!actualQuantity.trim()) {
       Alert.alert('Error', 'Please enter actual delivered quantity');
       return;
     }
-    if (!remarks.trim()) {
-      Alert.alert('Error', 'Please enter remarks');
-      return;
-    }
-    if (!customerOTP.trim()) {
-      Alert.alert('Error', 'Please enter customer OTP or signature');
+    if (!photos.length) {
+      Alert.alert('Photo Required', 'Please upload unloading proof photo');
       return;
     }
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      const photoUrl = await uploadGatePhoto(photos[0]);
+      if (!photoUrl) {
+        Alert.alert('Upload Failed', 'Could not upload photo. Try again.');
+        return;
+      }
+      const note = [
+        `Delivered qty: ${actualQuantity.trim()}`,
+        remarks.trim(),
+        customerOTP.trim() ? `Customer OTP/Sign: ${customerOTP.trim()}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ')
+        .slice(0, 500);
+
+      const res = await updateDriverStatus({
+        tripId: trip.id,
+        action: 'UNLOADING_COMPLETE',
+        photo: photoUrl,
+        note,
+      });
+      if (!res.success) {
+        Alert.alert('Update Failed', res.message || 'Could not update unloading.');
+        return;
+      }
       Alert.alert('Unloading Completed', 'Trip status updated. Ready for return journey.');
       navigation?.navigate?.('ReturningToFactory');
-    }, 1000);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

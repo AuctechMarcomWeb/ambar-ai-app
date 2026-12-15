@@ -18,6 +18,7 @@ import BackHeader from '../../components/BackHeader/BackHeader';
 import { getPrimaryRole } from '../../config/roles';
 import { ROLE_MENUS } from '../../config/menuConfig';
 
+import { APP_VERSION, APP_BUILD } from '../../utils/appInfo';
 const MENU_ITEMS = [
   {
     id: 0,
@@ -39,17 +40,17 @@ const MENU_ITEMS = [
     color: '#2563EB',
     bgColor: '#EFF6FF',
   },
-  {
-    id: 2,
-    icon: 'bell-alert-outline',
-    label: 'Alerts',
-    description: 'Monitor live operational alerts',
-    routeName: 'Alerts',
-    menuKey: 'Monitoring',
-    color: '#DC2626',
-    bgColor: '#FEF2F2',
-    badge: 4,
-  },
+  // {
+  //   id: 2,
+  //   icon: 'bell-alert-outline',
+  //   label: 'Alerts',
+  //   description: 'Monitor live operational alerts',
+  //   routeName: 'Alerts',
+  //   menuKey: 'Monitoring',
+  //   color: '#DC2626',
+  //   bgColor: '#FEF2F2',
+  //   badge: 4,
+  // },
   {
     id: 9,
     icon: 'bell-outline',
@@ -88,20 +89,20 @@ const MENU_ITEMS = [
   //   color: '#4F46E5',
   //   bgColor: '#EEF2FF',
   // },
-  {
-    id: 6,
-    icon: 'help-circle-outline',
-    label: 'Help & Support',
-    description: 'Get help or report an issue',
-    routeName: 'Support',
-    color: '#D97706',
-    bgColor: '#FFFBEB',
-  },
+  // {
+  //   id: 6,
+  //   icon: 'help-circle-outline',
+  //   label: 'Help & Support',
+  //   description: 'Get help or report an issue',
+  //   routeName: 'Support',
+  //   color: '#D97706',
+  //   bgColor: '#FFFBEB',
+  // },
   {
     id: 7,
     icon: 'information-outline',
     label: 'About',
-    description: 'Version 1.0.0 • Build 42',
+    description: `Version ${APP_VERSION} • Build ${APP_BUILD}`,
     routeName: 'About',
     color: '#DB2777',
     bgColor: '#FDF2F8',
@@ -109,9 +110,9 @@ const MENU_ITEMS = [
   {
     id: 8,
     icon: 'file-document-outline',
-    label: 'Terms & Privacy',
-    description: 'View policies & guidelines',
-    routeName: 'Privacy',
+    label: 'Terms & Conditions',
+    description: 'Usage terms & privacy',
+    routeName: 'Terms',
     color: '#0284C7',
     bgColor: '#F0F9FF',
   },
@@ -124,11 +125,15 @@ const DIRECT_ROUTES = new Set([
   'Notifications',
   'Maintenance',
   'Settings',
+  'About',
+  'Terms',
 ]);
 
 const MoreScreen = ({ navigation }) => {
-  // Role ke hisaab se menus (menuConfig ROLE_MENUS)
-  const role = useSelector(s => getPrimaryRole(s.user?.user || s.user?.profile));
+  // Menus based on role (menuConfig ROLE_MENUS)
+  const role = useSelector(s =>
+    getPrimaryRole(s.user?.user || s.user?.profile),
+  );
   const roleMenus = ROLE_MENUS[role] || [];
   const visibleItems = MENU_ITEMS.filter(
     item => !item.menuKey || roleMenus.includes(item.menuKey),
@@ -152,59 +157,6 @@ const MoreScreen = ({ navigation }) => {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
-    
-
-          {/* Quick Stats */}
-          <View style={styles.statsContainer}>
-            {canSee('Monitoring') && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => navigation?.navigate?.('Alerts')}
-              style={styles.statCard}
-            >
-              <MaterialCommunityIcons
-                name="bell-outline"
-                size={22}
-                color="#DC2626"
-              />
-              <Text style={styles.statValue}>4</Text>
-              <Text style={styles.statLabel}>Alerts</Text>
-            </TouchableOpacity>
-            )}
-
-            {canSee('MaintenancePurchase') && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => navigation?.navigate?.('Maintenance')}
-              style={styles.statCard}
-            >
-              <MaterialCommunityIcons
-                name="wrench-outline"
-                size={22}
-                color="#7C3AED"
-              />
-              <Text style={styles.statValue}>2</Text>
-              <Text style={styles.statLabel}>Maintenance</Text>
-            </TouchableOpacity>
-            )}
-
-            {canSee('Compliance') && (
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => navigation?.navigate?.('Compliance')}
-              style={styles.statCard}
-            >
-              <MaterialCommunityIcons
-                name="file-check-outline"
-                size={22}
-                color="#2563EB"
-              />
-              <Text style={styles.statValue}>3</Text>
-              <Text style={styles.statLabel}>Pending</Text>
-            </TouchableOpacity>
-            )}
-          </View>
-
           {/* Menu List */}
           <View style={styles.listSection}>
             {visibleItems.map(item => (

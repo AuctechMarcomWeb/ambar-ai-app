@@ -1,4 +1,4 @@
-// Live trips – backend /trips API se real-time trip list aur detail
+// Live trips – real-time trip list and detail from the backend /trips API
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -136,7 +136,7 @@ const DetailRow = ({ icon, label, value }) => (
   </View>
 );
 
-const LiveTripsScreen = ({ navigation }) => {
+const LiveTripsScreen = ({ navigation, route }) => {
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState(null);
@@ -182,6 +182,13 @@ const LiveTripsScreen = ({ navigation }) => {
     setDetailLoading(false);
   };
 
+  // Opened with { tripId } (e.g. from Bills) → show that trip's detail directly
+  const openTripId = route?.params?.tripId;
+  useEffect(() => {
+    if (openTripId) openTrip({ id: openTripId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTripId]);
+
   const active = trips.filter(trip => !isTripFinished(trip.status));
   const done = trips.filter(trip => isTripFinished(trip.status));
 
@@ -197,8 +204,8 @@ const LiveTripsScreen = ({ navigation }) => {
       </Text>
 
       <InfoNote icon="map-marker-path" tone="blue">
-        Trip list backend se live aa rahi hai. Detail kholne par trip logs bhi
-        fetch hote hain.
+        Trip list is live from the backend. Opening a trip also
+        fetches its logs.
       </InfoNote>
 
       {loading ? (

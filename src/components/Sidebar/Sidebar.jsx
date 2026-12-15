@@ -38,6 +38,18 @@ const MENU_ITEMS = [
     accent: colors.primary,
   },
   {
+    // Driver: own trip history (list → details)
+    key: 'DriverMyTrips',
+    label: 'My Trips',
+    icon: 'truck-delivery-outline',
+    activeIcon: 'truck-delivery',
+    route: 'DriverMyTrips',
+    activeNames: ['DriverMyTrips', 'DriverMyTripDetails'],
+    roles: [ROLE.DRIVER_TRANSPORTER],
+    tint: colors.infoBg,
+    accent: colors.info,
+  },
+  {
     key: 'VehicleWorkflow',
     label: 'Vehicle Workflow',
     icon: 'transit-connection-variant',
@@ -97,6 +109,15 @@ const MENU_ITEMS = [
     accent: colors.success,
   },
   {
+    key: 'UnitMaster',
+    label: 'Unit Master',
+    icon: 'scale-balance',
+    route: 'UnitMaster',
+    roles: [ROLE.SUPERADMIN, ROLE.ADMIN],
+    tint: colors.successBg,
+    accent: colors.primary,
+  },
+  {
     key: 'Tasks',
     label: 'Work Management',
     icon: 'clipboard-text-outline',
@@ -114,34 +135,35 @@ const MENU_ITEMS = [
     route: 'Reports',
     params: { screen: 'ReportsList' },
     menuKey: 'ReportsAI',
+    roles: ELEVATED_ROLES, // Reports only for Admin / Director / HOD
     activeNames: ['Reports', 'ReportsList', 'ReportDetails'],
     tint: colors.primaryBg,
     accent: colors.accent,
   },
-  {
-    key: 'Compliance',
-    label: 'Compliance',
-    icon: 'file-check-outline',
-    activeIcon: 'file-check',
-    route: 'More',
-    params: { screen: 'Compliance' },
-    menuKey: 'Compliance',
-    activeNames: ['Compliance', 'ComplianceList', 'ComplianceDetails'],
-    tint: colors.infoBg,
-    accent: colors.info,
-  },
-  {
-    key: 'Alerts',
-    label: 'Alerts',
-    icon: 'bell-alert-outline',
-    activeIcon: 'bell-alert',
-    route: 'More',
-    params: { screen: 'Alerts' },
-    menuKey: 'Monitoring',
-    activeNames: ['Alerts', 'AlertsList', 'AlertDetails'],
-    tint: colors.dangerBg,
-    accent: colors.danger,
-  },
+  // {
+  //   key: 'Compliance',
+  //   label: 'Compliance',
+  //   icon: 'file-check-outline',
+  //   activeIcon: 'file-check',
+  //   route: 'More',
+  //   params: { screen: 'Compliance' },
+  //   menuKey: 'Compliance',
+  //   activeNames: ['Compliance', 'ComplianceList', 'ComplianceDetails'],
+  //   tint: colors.infoBg,
+  //   accent: colors.info,
+  // },
+  // {
+  //   key: 'Alerts',
+  //   label: 'Alerts',
+  //   icon: 'bell-alert-outline',
+  //   activeIcon: 'bell-alert',
+  //   route: 'More',
+  //   params: { screen: 'Alerts' },
+  //   menuKey: 'Monitoring',
+  //   activeNames: ['Alerts', 'AlertsList', 'AlertDetails'],
+  //   tint: colors.dangerBg,
+  //   accent: colors.danger,
+  // },
   {
     key: 'Maintenance',
     label: 'Maintenance',
@@ -153,24 +175,24 @@ const MENU_ITEMS = [
     tint: colors.warningBg,
     accent: colors.warning,
   },
-  {
-    key: 'AIAssistant',
-    label: 'Ask Amber AI',
-    icon: 'robot-happy-outline',
-    route: 'AIAssistant',
-    menuKey: 'ReportsAI',
-    tint: colors.primaryBg,
-    accent: colors.accent,
-  },
-  {
-    key: 'Settings',
-    label: 'Settings',
-    icon: 'cog-outline',
-    activeIcon: 'cog',
-    route: 'Settings',
-    tint: colors.successBg,
-    accent: colors.success,
-  },
+  // {
+  //   key: 'AIAssistant',
+  //   label: 'Ask Amber AI',
+  //   icon: 'robot-happy-outline',
+  //   route: 'AIAssistant',
+  //   menuKey: 'ReportsAI',
+  //   tint: colors.primaryBg,
+  //   accent: colors.accent,
+  // },
+  // {
+  //   key: 'Settings',
+  //   label: 'Settings',
+  //   icon: 'cog-outline',
+  //   activeIcon: 'cog',
+  //   route: 'Settings',
+  //   tint: colors.successBg,
+  //   accent: colors.success,
+  // },
 ];
 
 // Deepest active route name from the nested drawer → stack state.
@@ -207,8 +229,8 @@ const Sidebar = ({ navigation }) => {
       .toUpperCase();
   }, [userName]);
 
-  // Menus = menuConfig ROLE_MENUS (role ke hisaab se) + item-specific roles.
-  // menuKey wala item tabhi dikhega jab wo menu role ko allowed ho.
+  // Menus = menuConfig ROLE_MENUS (per role) + item-specific roles.
+  // An item with menuKey is shown only when that menu is allowed for the role.
   const roleMenus = ROLE_MENUS[role] || [];
   const menus = useMemo(
     () =>
@@ -373,20 +395,6 @@ const Sidebar = ({ navigation }) => {
               </View>
             );
           })}
-
-          <View style={styles.bottomCard}>
-            <View style={styles.bottomLeft}>
-              <MaterialCommunityIcons
-                name="robot-happy-outline"
-                size={18}
-                color={colors.accent}
-              />
-              <Text style={styles.bottomInfoText}>
-                Amber AI • Control Suite
-              </Text>
-            </View>
-            <Text style={styles.versionText}>v1.0</Text>
-          </View>
         </ScrollView>
       </View>
     </AppLayout>

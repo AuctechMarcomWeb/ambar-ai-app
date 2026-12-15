@@ -63,14 +63,14 @@ const VehicleExitScreen = ({ navigation }) => {
 
   const loadTrips = useCallback(async () => {
     const [exitRes, insideRes] = await Promise.all([
-      getTrips({ status: 'BILL_GENERATED' }),
-      getTripsByStatus(GATE_INSIDE_STATUSES),
+      getTrips({ status: 'BILL_GENERATED', isPagination: 'false' }),
+      getTripsByStatus(GATE_INSIDE_STATUSES, { isPagination: 'false' }),
     ]);
 
     if (exitRes.success) {
       setTrips(Array.isArray(exitRes.data) ? exitRes.data : []);
     } else {
-      Alert.alert('Error', exitRes.message || 'Trips load nahi ho paye.');
+      Alert.alert('Error', exitRes.message || 'Could not load trips.');
     }
     setInsideCount(
       insideRes.success && Array.isArray(insideRes.data)
@@ -228,9 +228,13 @@ const VehicleExitScreen = ({ navigation }) => {
           {/* Vehicle List */}
           <View style={styles.listSection}>
             <View style={styles.listHeader}>
-              <Text style={styles.listTitle}>Cleared for Exit</Text>
+              <Text style={styles.listTitle}>
+                Cleared for Exit ({insideVehicles.length})
+              </Text>
               <Text style={styles.listSubtitle}>
-                {filteredVehicles.length} vehicle(s)
+                {searchText.trim()
+                  ? `${filteredVehicles.length} found`
+                  : `${notCleared} still inside`}
               </Text>
             </View>
 

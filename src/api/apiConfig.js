@@ -2,7 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // const BASE_URL = 'https://api.wazifaesadat.org/api';
-const BASE_URL = 'http://192.168.1.10:5001/api/v1';
+export const BASE_URL = 'http://192.168.1.38:9004/api/v1';
 
 let _cachedToken = null;
 
@@ -26,9 +26,11 @@ export const createAxiosInstance = (endpoint = '', options = {}) => {
   const instance = axios.create({
     baseURL: `${BASE_URL}/${endpoint}`,
     timeout: 15000,
-    headers: options.skipDefaultContentType ? {} : {
-      'Content-Type': 'application/json',
-    },
+    headers: options.skipDefaultContentType
+      ? {}
+      : {
+          'Content-Type': 'application/json',
+        },
   });
 
   // Attach token

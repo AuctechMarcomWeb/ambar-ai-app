@@ -1,9 +1,9 @@
 /**
  * Avatar / profile image helpers.
  *
- * Backend `profilePhoto` me kabhi URL aata hai, kabhi purana invalid string
- * (jaise manually typed "dsfdsfdsf"). Sirf real image URIs ko render karo,
- * warna placeholder icon dikhao.
+ * Backend `profilePhoto` is sometimes a URL, sometimes an old invalid string
+ * (e.g. manually typed "dsfdsfdsf"). Render only real image URIs,
+ * otherwise show a placeholder icon.
  */
 
 const IMAGE_URI_PREFIXES = [

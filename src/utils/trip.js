@@ -1,4 +1,4 @@
-// Backend TripStatus enum ke saath sync (ambar-ai-backend/prisma/models/trip.prisma)
+// In sync with the backend TripStatus enum (ambar-ai-backend/prisma/models/trip.prisma)
 
 export const TRIP_STATUS = Object.freeze({
   ARRIVED_AT_FACTORY: 'ARRIVED_AT_FACTORY',
@@ -30,7 +30,7 @@ export const TRIP_STATUS_LABELS = Object.freeze({
   CANCELLED: 'Cancelled',
 });
 
-// Driver app ka 11-step timeline (backend status ke hisaab se)
+// Driver app 11-step timeline (based on backend status)
 export const DRIVER_STEPS = [
   {
     key: 'arrived',
@@ -112,7 +112,7 @@ export const DRIVER_STEPS = [
 ];
 
 // Current pending step index for a backend status.
-// 0 = trip start karna hai, 11 = trip complete.
+// 0 = trip not started yet, 11 = trip complete.
 export const TRIP_STATUS_STEP = Object.freeze({
   ARRIVED_AT_FACTORY: 1,
   GATE_IN_COMPLETE: 2,

@@ -99,7 +99,7 @@ const VehicleEntryScreen = ({ navigation }) => {
         (Array.isArray(tripRes.data) ? tripRes.data : []).map(toEntryVehicle),
       );
     } else {
-      Alert.alert('Error', tripRes.message || 'Vehicles load nahi ho paye.');
+      Alert.alert('Error', tripRes.message || 'Could not load vehicles.');
     }
     if (companyRes.success) {
       setCompanies(Array.isArray(companyRes.data) ? companyRes.data : []);
@@ -253,7 +253,7 @@ const VehicleEntryScreen = ({ navigation }) => {
     } else {
       Alert.alert(
         'Photo Upload Failed',
-        'Photo select ho gayi hai lekin upload nahi hui. Confirm Entry par dobara try hoga.',
+        'Photo selected but not uploaded. It will retry on Confirm Entry.',
       );
     }
   };
@@ -275,11 +275,11 @@ const VehicleEntryScreen = ({ navigation }) => {
       return;
     }
     if (!photo) {
-      Alert.alert('Photo Required', 'Gate-in photo required hai.');
+      Alert.alert('Photo Required', 'Gate-in photo is required.');
       return;
     }
     if (photoUploading) {
-      Alert.alert('Photo Uploading', 'Photo upload ho rahi hai, thoda wait karein.');
+      Alert.alert('Photo Uploading', 'Photo is uploading, please wait.');
       return;
     }
 
@@ -287,7 +287,7 @@ const VehicleEntryScreen = ({ navigation }) => {
     try {
       const gateInPhoto = photoUrl || (await uploadGatePhoto(photo));
       if (!gateInPhoto) {
-        Alert.alert('Photo Upload Failed', 'Gate photo upload nahi ho payi.');
+        Alert.alert('Photo Upload Failed', 'Could not upload gate photo.');
         return;
       }
 

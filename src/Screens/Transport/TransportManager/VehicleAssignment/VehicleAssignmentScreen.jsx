@@ -1,17 +1,48 @@
 // Transport Manager – assign gate-in vehicles to Dispatch Manager (real /trips API).
 // Waiting: GATE_IN_COMPLETE trips · Assigned: TRIP_ASSIGNED trips.
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, ScrollView } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  ActivityIndicator,
+  ScrollView,
+} from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
 
 import colors from '../../../../themes/colors';
 import { useNow } from '../../../../hooks/useWorkflow';
-import { FLOWS, GATE_WAIT_LIMIT, fmtTime, minsSince, toast } from '../../../../utils/workflow';
+import {
+  FLOWS,
+  GATE_WAIT_LIMIT,
+  fmtTime,
+  minsSince,
+  toast,
+} from '../../../../utils/workflow';
 import { SubShell } from '../../../../components/Workflow/Shells';
-import { SectionCard, SlaBar, Pill, EmptyState, Sheet, Field, PrimaryButton, InfoNote } from '../../../../components/Workflow/WorkflowUI';
-import { assignTripToDispatch, acknowledgeTripDelay } from '../../../../api/trips';
-import { getDispatchManagers, getCustomers, getUnits } from '../../../../api/masters';
+import {
+  SectionCard,
+  SlaBar,
+  Pill,
+  EmptyState,
+  Sheet,
+  Field,
+  PrimaryButton,
+  InfoNote,
+} from '../../../../components/Workflow/WorkflowUI';
+import {
+  assignTripToDispatch,
+  acknowledgeTripDelay,
+} from '../../../../api/trips';
+import {
+  getDispatchManagers,
+  getCustomers,
+  getUnits,
+} from '../../../../api/masters';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import {
   tripVehicleNumber,
@@ -20,7 +51,6 @@ import {
   tripCustomerName,
 } from '../../../../utils/gateTrip';
 
-const FALLBACK_UNITS = ['KG', 'TON', 'BAGS', 'PCS', 'LTR'];
 const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
 
 const emptyForm = () => ({
@@ -36,17 +66,37 @@ const emptyForm = () => ({
 });
 
 // Inline dropdown inside the assign sheet: tap row → options list opens below.
-const DropdownField = ({ label, required, value, placeholder, open, onToggle, options, onSelect }) => (
+const DropdownField = ({
+  label,
+  required,
+  value,
+  placeholder,
+  open,
+  onToggle,
+  options,
+  onSelect,
+}) => (
   <View style={{ marginTop: 10 }}>
     <Text style={styles.ddLabel}>
       {label}
       {required ? <Text style={{ color: colors.danger }}> *</Text> : null}
     </Text>
-    <TouchableOpacity activeOpacity={0.85} onPress={onToggle} style={styles.ddRow}>
-      <Text style={[styles.ddText, !value && styles.ddPlaceholder]} numberOfLines={1}>
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={onToggle}
+      style={styles.ddRow}
+    >
+      <Text
+        style={[styles.ddText, !value && styles.ddPlaceholder]}
+        numberOfLines={1}
+      >
         {value || placeholder}
       </Text>
-      <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSecondary} />
+      <MaterialCommunityIcons
+        name={open ? 'chevron-up' : 'chevron-down'}
+        size={20}
+        color={colors.textSecondary}
+      />
     </TouchableOpacity>
     {open ? (
       <ScrollView
@@ -56,7 +106,7 @@ const DropdownField = ({ label, required, value, placeholder, open, onToggle, op
         showsVerticalScrollIndicator={false}
       >
         {options.length ? (
-         options.map(o => (
+          options.map(o => (
             <TouchableOpacity
               key={o.id}
               activeOpacity={0.8}
@@ -64,16 +114,28 @@ const DropdownField = ({ label, required, value, placeholder, open, onToggle, op
               style={styles.ddItem}
             >
               <View style={{ flex: 1 }}>
-                <Text style={styles.ddItemTitle} numberOfLines={1}>{o.label}</Text>
-                {o.sublabel ? <Text style={styles.ddItemSub} numberOfLines={1}>{o.sublabel}</Text> : null}
+                <Text style={styles.ddItemTitle} numberOfLines={1}>
+                  {o.label}
+                </Text>
+                {o.sublabel ? (
+                  <Text style={styles.ddItemSub} numberOfLines={1}>
+                    {o.sublabel}
+                  </Text>
+                ) : null}
               </View>
               {value === o.label ? (
-                <MaterialCommunityIcons name="check" size={16} color={colors.primary} />
+                <MaterialCommunityIcons
+                  name="check"
+                  size={16}
+                  color={colors.primary}
+                />
               ) : null}
             </TouchableOpacity>
           ))
         ) : (
-          <Text style={[styles.meta, { padding: 10 }]}>No options available</Text>
+          <Text style={[styles.meta, { padding: 10 }]}>
+            No options available
+          </Text>
         )}
       </ScrollView>
     ) : null}
@@ -124,29 +186,32 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
   const [assignedTrips, setAssignedTrips] = useState([]);
   const [managers, setManagers] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [units, setUnits] = useState(FALLBACK_UNITS);
+  const [units, setUnits] = useState([]); // Unit master se – no default
   const [openField, setOpenField] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
-    const [waiting, assigned, managerRes, customerRes, unitRes] = await Promise.all([
-      fetchTripsByStatus(['GATE_IN_COMPLETE']),
-      fetchTripsByStatus(['TRIP_ASSIGNED']),
-      getDispatchManagers(),
-      getCustomers(),
-      getUnits(),
-    ]);
+    const [waiting, assigned, managerRes, customerRes, unitRes] =
+      await Promise.all([
+        fetchTripsByStatus(['GATE_IN_COMPLETE']),
+        fetchTripsByStatus(['TRIP_ASSIGNED']),
+        getDispatchManagers(),
+        getCustomers(),
+        getUnits(),
+      ]);
 
     setWaitingTrips((waiting || []).reduce((acc, t) => [...acc, toRow(t)], []));
-    setAssignedTrips((assigned || []).reduce((acc, t) => [...acc, toRow(t)], []));
+    setAssignedTrips(
+      (assigned || []).reduce((acc, t) => [...acc, toRow(t)], []),
+    );
     if (managerRes.success && Array.isArray(managerRes.data)) {
       setManagers(managerRes.data);
     }
     if (customerRes.success && Array.isArray(customerRes.data)) {
       setCustomers(customerRes.data);
     }
-    if (unitRes.success && Array.isArray(unitRes.data) && unitRes.data.length) {
+    if (unitRes.success && Array.isArray(unitRes.data)) {
       setUnits(unitRes.data);
     }
     setLoading(false);
@@ -170,7 +235,9 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
       const matchesSearch =
         !q ||
         [v.no, v.driver, v.tripNumber, v.company, v.customer].some(x =>
-          String(x || '').toLowerCase().includes(q),
+          String(x || '')
+            .toLowerCase()
+            .includes(q),
         );
       return matchesCat && matchesSearch;
     });
@@ -183,7 +250,9 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
     .filter(v => v.status === 'TRIP_ASSIGNED')
     .sort((a, b) => tripTime(b.assignedAt) - tripTime(a.assignedAt));
   const slaLimit = FLOWS[cat].sla[0] || GATE_WAIT_LIMIT;
-  const lateCount = waiting.filter(v => minsSince(v.ts, now) > slaLimit && !v.ack).length;
+  const lateCount = waiting.filter(
+    v => minsSince(v.ts, now) > slaLimit && !v.ack,
+  ).length;
 
   const customerAddress = c =>
     c?.shippingAddress ||
@@ -198,7 +267,7 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
       sublabel: c.partyCode || c.mobileNumber || '',
       address: customerAddress(c),
     }));
-    // Trip ka existing customer list me na ho to use bhi option me rakho
+    // If the trip's existing customer is not in the list, keep it as an option too
     if (
       selected?.customerId &&
       !fromApi.some(o => o.id === selected.customerId)
@@ -236,11 +305,11 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
       ...emptyForm(),
       customerId: v.customerId || '',
       customerName: v.customer !== '-' ? v.customer : '',
-      // Customer ka shipping address delivery location me auto-fill
+      // Auto-fill the customer's shipping address into delivery location
       location: tripCustomer ? customerAddress(tripCustomer) : '',
       managerId: managers[0]?.id || '',
       managerName: managers[0]?.name || '',
-      unit: units[0] || FALLBACK_UNITS[0],
+      unit: '',
     });
     setOpenField(null);
     setSelected(v);
@@ -250,7 +319,8 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
     if (!selected || submitting) return;
     if (!form.location.trim()) return toast('Enter delivery location');
     if (!form.material.trim()) return toast('Enter material name');
-    if (!form.qty.trim() || Number(form.qty) <= 0) return toast('Enter valid quantity');
+    if (!form.qty.trim() || Number(form.qty) <= 0)
+      return toast('Enter valid quantity');
 
     const manager =
       managers.find(m => m.id === form.managerId) || managers[0] || null;
@@ -276,7 +346,10 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
     setSubmitting(false);
 
     if (!result.success) {
-      return Alert.alert('Assignment Failed', result.message || 'Please try again.');
+      return Alert.alert(
+        'Assignment Failed',
+        result.message || 'Please try again.',
+      );
     }
 
     toast(`${selected.no} sent to ${manager.name}`);
@@ -318,12 +391,25 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
         {['Inward', 'Outward'].map(k => {
           const on = k === cat;
           const n = vehicles.filter(
-            v => v.movementCategory === CAT_MOVEMENT[k] && v.status === 'GATE_IN_COMPLETE',
+            v =>
+              v.movementCategory === CAT_MOVEMENT[k] &&
+              v.status === 'GATE_IN_COMPLETE',
           ).length;
           return (
-            <TouchableOpacity key={k} activeOpacity={0.85} onPress={() => setCat(k)} style={[styles.segItem, on && styles.segOn]}>
-              <MaterialCommunityIcons name={FLOWS[k].icon} size={17} color={on ? colors.white : colors.textSecondary} />
-              <Text style={[styles.segText, on && { color: colors.white }]}>{k}</Text>
+            <TouchableOpacity
+              key={k}
+              activeOpacity={0.85}
+              onPress={() => setCat(k)}
+              style={[styles.segItem, on && styles.segOn]}
+            >
+              <MaterialCommunityIcons
+                name={FLOWS[k].icon}
+                size={17}
+                color={on ? colors.white : colors.textSecondary}
+              />
+              <Text style={[styles.segText, on && { color: colors.white }]}>
+                {k}
+              </Text>
               {n ? (
                 <View style={styles.dot}>
                   <Text style={styles.dotText}>{n}</Text>
@@ -335,8 +421,12 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
       </View>
 
       {/* Search */}
-      <View style={styles.search}>
-        <MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} />
+      {/* <View style={styles.search}>
+        <MaterialCommunityIcons
+          name="magnify"
+          size={20}
+          color={colors.textMuted}
+        />
         <TextInput
           style={styles.searchInput}
           placeholder="Search vehicle, driver, company…"
@@ -346,10 +436,14 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
         />
         {search ? (
           <TouchableOpacity onPress={() => setSearch('')}>
-            <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
+            <MaterialCommunityIcons
+              name="close-circle"
+              size={18}
+              color={colors.textMuted}
+            />
           </TouchableOpacity>
         ) : null}
-      </View>
+      </View> */}
 
       {/* Stats */}
       <View style={styles.stats}>
@@ -366,8 +460,14 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
       </View>
 
       {/* Waiting */}
-      <SectionCard title="Waiting for assignment" icon="clock-alert-outline" tone="gold">
-        <Text style={styles.hint}>Assign within {slaLimit} min of gate entry.</Text>
+      <SectionCard
+        title="Waiting for assignment"
+        icon="clock-alert-outline"
+        tone="gold"
+      >
+        <Text style={styles.hint}>
+          Assign within {slaLimit} min of gate entry.
+        </Text>
         {loading ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator size="small" color={colors.primary} />
@@ -377,10 +477,27 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
           waiting.map(v => {
             const late = minsSince(v.ts, now) > slaLimit;
             return (
-              <TouchableOpacity key={v.id} activeOpacity={0.85} onPress={() => openAssign(v)} style={styles.row}>
+              <TouchableOpacity
+                key={v.id}
+                activeOpacity={0.85}
+                onPress={() => openAssign(v)}
+                style={styles.row}
+              >
                 <View style={styles.rowTop}>
-                  <View style={[styles.icon, { backgroundColor: cat === 'Outward' ? colors.successBg : colors.infoBg }]}>
-                    <MaterialCommunityIcons name={FLOWS[cat].icon} size={20} color={FLOWS[cat].color} />
+                  <View
+                    style={[
+                      styles.icon,
+                      {
+                        backgroundColor:
+                          cat === 'Outward' ? colors.successBg : colors.infoBg,
+                      },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name={FLOWS[cat].icon}
+                      size={20}
+                      color={FLOWS[cat].color}
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.no}>{v.no}</Text>
@@ -388,14 +505,19 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
                       {v.company} · {v.customer} · Driver {v.driver}
                     </Text>
                     <Text style={styles.meta}>
-                      Gate entry {fmtTime(v.ts)} · {cat === 'Outward' ? 'To' : 'From'} {v.customer}
+                      Gate entry {fmtTime(v.ts)} ·{' '}
+                      {cat === 'Outward' ? 'To' : 'From'} {v.customer}
                     </Text>
                   </View>
                 </View>
                 <SlaBar elapsed={minsSince(v.ts, now)} limit={slaLimit} />
                 {v.ack ? (
                   <View style={styles.ackDone}>
-                    <MaterialCommunityIcons name="check-circle-outline" size={14} color={colors.success} />
+                    <MaterialCommunityIcons
+                      name="check-circle-outline"
+                      size={14}
+                      color={colors.success}
+                    />
                     <Text style={styles.ackDoneText} numberOfLines={1}>
                       Delay acknowledged by {v.ack.by}
                       {v.ack.reason ? ` – ${v.ack.reason}` : ''}
@@ -411,19 +533,30 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
                       openAck(v);
                     }}
                   >
-                    <MaterialCommunityIcons name="hand-check-outline" size={15} color={colors.white} />
+                    <MaterialCommunityIcons
+                      name="hand-check-outline"
+                      size={15}
+                      color={colors.white}
+                    />
                     <Text style={styles.ackBtnText}>Acknowledge Delay</Text>
                   </TouchableOpacity>
                 ) : null}
                 <View style={styles.cta}>
-                  <MaterialCommunityIcons name="account-arrow-right-outline" size={16} color={colors.white} />
+                  <MaterialCommunityIcons
+                    name="account-arrow-right-outline"
+                    size={16}
+                    color={colors.white}
+                  />
                   <Text style={styles.ctaText}>Assign to Dispatch</Text>
                 </View>
               </TouchableOpacity>
             );
           })
         ) : (
-          <EmptyState icon="truck-check-outline" text="All vehicles assigned 🎉" />
+          <EmptyState
+            icon="truck-check-outline"
+            text="All vehicles assigned 🎉"
+          />
         )}
       </SectionCard>
 
@@ -440,7 +573,8 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
                   {v.material ? ` · ${v.material} ${v.qty} ${v.unit}` : ''}
                 </Text>
                 <Text style={styles.meta}>
-                  Assigned {v.assignedAt ? fmtTime(tripTime(v.assignedAt)) : '-'}
+                  Assigned{' '}
+                  {v.assignedAt ? fmtTime(tripTime(v.assignedAt)) : '-'}
                 </Text>
               </View>
               <Pill label="Assigned" tone="blue" />
@@ -456,7 +590,11 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
         visible={!!selected}
         onClose={() => !submitting && setSelected(null)}
         title="Assign to Dispatch Manager"
-        subtitle={selected ? `${selected.no} · ${selected.tripNumber} · Driver ${selected.driver}` : ''}
+        subtitle={
+          selected
+            ? `${selected.no} · ${selected.tripNumber} · Driver ${selected.driver}`
+            : ''
+        }
       >
         <DropdownField
           label="Customer"
@@ -468,12 +606,18 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
           onSelect={o => {
             set('customerId', o.id);
             set('customerName', o.label);
-            // Shipping address auto-fill (user baad me edit kar sakta hai)
+            // Shipping address auto-fill (user can edit it later)
             if (o.address) set('location', o.address);
             setOpenField(null);
           }}
         />
-        <Field label="Delivery location" required value={form.location} onChangeText={v => set('location', v)} placeholder="Customer site / city" />
+        <Field
+          label="Delivery location"
+          required
+          value={form.location}
+          onChangeText={v => set('location', v)}
+          placeholder="Customer site / city"
+        />
         <DropdownField
           label="Dispatch Manager"
           required
@@ -488,8 +632,21 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
             setOpenField(null);
           }}
         />
-        <Field label={cat === 'Outward' ? 'Material to load' : 'Material to unload'} required value={form.material} onChangeText={v => set('material', v)} placeholder="e.g. Printed cartons" />
-        <Field label="Quantity" required value={form.qty} onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))} keyboardType="numeric" placeholder="0" />
+        <Field
+          label={cat === 'Outward' ? 'Material to load' : 'Material to unload'}
+          required
+          value={form.material}
+          onChangeText={v => set('material', v)}
+          placeholder="e.g. Printed cartons"
+        />
+        <Field
+          label="Quantity"
+          required
+          value={form.qty}
+          onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))}
+          keyboardType="numeric"
+          placeholder="0"
+        />
         <DropdownField
           label="Unit"
           required
@@ -503,10 +660,16 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
             setOpenField(null);
           }}
         />
-        <Field label="Remarks" value={form.remarks} onChangeText={v => set('remarks', v)} placeholder="Optional instructions" />
+        <Field
+          label="Remarks"
+          value={form.remarks}
+          onChangeText={v => set('remarks', v)}
+          placeholder="Optional instructions"
+        />
         <View style={{ height: 12 }} />
         <InfoNote icon="bell-ring-outline" tone="blue">
-          {form.managerName || 'Dispatch Manager'} gets notified and loading starts from the Material Loading screen.
+          {form.managerName || 'Dispatch Manager'} gets notified and loading
+          starts from the Material Loading screen.
         </InfoNote>
         <PrimaryButton
           label={submitting ? 'Assigning...' : 'Send to Dispatch Manager'}
@@ -524,7 +687,8 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
         subtitle={ackFor ? `${ackFor.no} · Gate ${fmtTime(ackFor.ts)}` : ''}
       >
         <InfoNote icon="timer-alert-outline" tone="blue">
-          The assignment SLA was crossed. Record a reason so both roles can see the update.
+          The assignment SLA was crossed. Record a reason so both roles can see
+          the update.
         </InfoNote>
         <View style={{ height: 10 }} />
         <Field
@@ -547,41 +711,180 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
   );
 };
 
-const shadow = { elevation: 2, shadowColor: colors.black, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4 };
+const shadow = {
+  elevation: 2,
+  shadowColor: colors.black,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.05,
+  shadowRadius: 4,
+};
 
 const styles = StyleSheet.create({
-  seg: { flexDirection: 'row', backgroundColor: colors.cardColor, borderRadius: 14, padding: 4, marginBottom: 12, borderWidth: 1, borderColor: colors.neutral.border },
-  segItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 11 },
+  seg: {
+    flexDirection: 'row',
+    backgroundColor: colors.cardColor,
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+  },
+  segItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 11,
+  },
   segOn: { backgroundColor: colors.accent },
   segText: { fontSize: 13.5, fontWeight: '800', color: colors.textSecondary },
-  dot: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
+  dot: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dotText: { fontSize: 10, fontWeight: '800', color: colors.white },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.cardColor, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, paddingHorizontal: 12, height: 50, marginBottom: 12 },
-  searchInput: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textPrimary, paddingVertical: 0 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.cardColor,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 50,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    paddingVertical: 0,
+  },
   stats: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  stat: { flex: 1, backgroundColor: colors.cardColor, borderRadius: 14, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.neutral.border, ...shadow },
+  stat: {
+    flex: 1,
+    backgroundColor: colors.cardColor,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+    ...shadow,
+  },
   statVal: { fontSize: 22, fontWeight: '800' },
   statLbl: { fontSize: 11.5, fontWeight: '600', color: colors.textSecondary },
   hint: { fontSize: 12, color: colors.textSecondary, marginBottom: 10 },
-  row: { backgroundColor: colors.cardColorLight, borderRadius: 14, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: colors.neutral.border },
+  row: {
+    backgroundColor: colors.cardColorLight,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+  },
   rowTop: { flexDirection: 'row', gap: 10, marginBottom: 9 },
-  icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  icon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   no: { fontSize: 15, fontWeight: '800', color: colors.TitleColor },
   meta: { fontSize: 11.5, color: colors.textSecondary, marginTop: 1 },
-  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 9, marginTop: 10 },
+  cta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 9,
+    marginTop: 10,
+  },
   ctaText: { fontSize: 12.5, fontWeight: '800', color: colors.white },
-  ackBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.warning, borderRadius: 10, paddingVertical: 9, marginTop: 8 },
+  ackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.warning,
+    borderRadius: 10,
+    paddingVertical: 9,
+    marginTop: 8,
+  },
   ackBtnText: { fontSize: 12.5, fontWeight: '800', color: colors.white },
   ackDone: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
-  ackDoneText: { flex: 1, fontSize: 11.5, fontWeight: '700', color: colors.success },
-  assRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.neutral.border },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
-  ddLabel: { fontSize: 12.5, fontWeight: '700', color: colors.textSecondary, marginBottom: 6 },
-  ddRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.cardColorLight, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, paddingHorizontal: 12, height: 46 },
-  ddText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  ackDoneText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.success,
+  },
+  assRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral.border,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  ddLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginBottom: 6,
+  },
+  ddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.cardColorLight,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 46,
+  },
+  ddText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
   ddPlaceholder: { color: colors.textMuted, fontWeight: '400' },
-  ddList: { marginTop: 6, backgroundColor: colors.cardColorLight, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, maxHeight: 180 },
-  ddItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.neutral.border },
+  ddList: {
+    marginTop: 6,
+    backgroundColor: colors.cardColorLight,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    borderRadius: 10,
+    maxHeight: 180,
+  },
+  ddItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral.border,
+  },
   ddItemTitle: { fontSize: 13.5, fontWeight: '700', color: colors.TitleColor },
   ddItemSub: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
 });

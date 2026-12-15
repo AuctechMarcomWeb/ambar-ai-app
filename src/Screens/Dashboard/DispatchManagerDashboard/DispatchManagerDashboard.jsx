@@ -6,7 +6,10 @@ import Colors from '../../../themes/colors';
 import RoleDashboard from '../../../components/RoleDashboard/RoleDashboard';
 import { fmtDur, fmtTime } from '../../../utils/workflow';
 import {
+  BILLED_STATUSES,
+  LOADED_STATUSES,
   fetchTripsByStatus,
+  fetchTripsToday,
   minsSinceTrip,
   sortByTimeAsc,
   tripTime,
@@ -19,23 +22,20 @@ const customerOf = trip => trip?.customer?.partyName || '-';
 const materialOf = trip =>
   trip?.actualMaterial || trip?.materialDescription || 'Material';
 
-const startOfDay = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
 const DispatchManagerDashboard = ({ navigation }) => {
-  const [data, setData] = useState({ assigned: [], loaded: [], billed: [] });
+  // assigned = waiting to load · loaded = at Accounts now ·
+  // loadedToday / billed = loaded / billed today (any later status too)
+  const [data, setData] = useState({ assigned: [], loaded: [], loadedToday: [], billed: [] });
 
   const load = useCallback(async () => {
-    const [assigned, loaded, billed] = await Promise.all([
+    const [assigned, loaded, loadedToday, billed] = await Promise.all([
       fetchTripsByStatus(['TRIP_ASSIGNED']),
       fetchTripsByStatus(['LOADING_COMPLETE']),
-      fetchTripsByStatus(['BILL_GENERATED']),
+      fetchTripsToday(LOADED_STATUSES, 'loadingAt'),
+      fetchTripsToday(BILLED_STATUSES, 'billGeneratedAt'),
     ]);
 
-    setData({ assigned, loaded, billed });
+    setData({ assigned, loaded, loadedToday, billed });
   }, []);
 
   useFocusEffect(
@@ -44,8 +44,7 @@ const DispatchManagerDashboard = ({ navigation }) => {
     }, [load]),
   );
 
-  const today = startOfDay();
-  const loadedToday = data.loaded.filter(t => tripTime(t.loadingAt) >= today);
+  const { loadedToday } = data;
   const max = Math.max(
     data.assigned.length,
     data.loaded.length,
@@ -96,6 +95,7 @@ const DispatchManagerDashboard = ({ navigation }) => {
       heightPct: pct(data.assigned.length, max),
       icon: 'clock-outline',
       colors: Colors.gradients.gold,
+      route: 'MaterialLoading',
     },
     {
       key: 'loaded',
@@ -104,14 +104,16 @@ const DispatchManagerDashboard = ({ navigation }) => {
       heightPct: pct(data.loaded.length, max),
       icon: 'package-variant-closed-check',
       colors: Colors.gradients.green,
+      route: 'MaterialLoading',
     },
     {
       key: 'billed',
-      label: 'Billed',
+      label: 'Billed Today',
       count: pad(data.billed.length),
       heightPct: pct(data.billed.length, max),
       icon: 'file-check-outline',
       colors: Colors.gradients.purple,
+      route: 'MaterialLoading',
     },
   ];
 
@@ -149,11 +151,16 @@ const DispatchManagerDashboard = ({ navigation }) => {
       icon: 'package-variant-closed-check',
       iconColor: [Colors.success, Colors.info, Colors.accent][i],
       iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],
+      route: 'MaterialLoading',
     }));
 
   return (
     <RoleDashboard
       navigation={navigation}
+      onRefresh={load}
+      alertsLink={{ route: 'DMLoadingChecks' }}
+      recentLink={{ route: 'DMRecentlyLoaded' }}
+      barsLink={{ label: 'Workflow →', route: 'VehicleWorkflow' }}
       active="DispatchManagerDashboard"
       unreadCount={0}
       tiles={tiles}

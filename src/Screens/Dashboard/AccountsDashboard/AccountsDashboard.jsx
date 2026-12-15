@@ -7,7 +7,9 @@ import Colors from '../../../themes/colors';
 import RoleDashboard from '../../../components/RoleDashboard/RoleDashboard';
 import { fmtDur, fmtTime } from '../../../utils/workflow';
 import {
+  BILLED_STATUSES,
   fetchTripsByStatus,
+  fetchTripsToday,
   minsSinceTrip,
   sortByTimeAsc,
   tripTime,
@@ -20,23 +22,23 @@ const customerOf = trip => trip?.customer?.partyName || '-';
 const materialOf = trip =>
   trip?.actualMaterial || trip?.materialDescription || 'Material';
 
-const startOfDay = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
 const AccountsDashboard = ({ navigation }) => {
-  const [data, setData] = useState({ pending: [], loading: [], billed: [] });
+  // pending = loaded, waiting for bill · loading = coming next ·
+  // billedToday = bill made today (any later status: exited / on road / complete)
+  const [data, setData] = useState({
+    pending: [],
+    loading: [],
+    billedToday: [],
+  });
 
   const load = useCallback(async () => {
-    const [pending, loading, billed] = await Promise.all([
+    const [pending, loading, billedToday] = await Promise.all([
       fetchTripsByStatus(['LOADING_COMPLETE']),
       fetchTripsByStatus(['TRIP_ASSIGNED']),
-      fetchTripsByStatus(['BILL_GENERATED', 'GATE_OUT_COMPLETE']),
+      fetchTripsToday(BILLED_STATUSES, 'billGeneratedAt'),
     ]);
 
-    setData({ pending, loading, billed });
+    setData({ pending, loading, billedToday });
   }, []);
 
   useFocusEffect(
@@ -45,10 +47,7 @@ const AccountsDashboard = ({ navigation }) => {
     }, [load]),
   );
 
-  const today = startOfDay();
-  const billedToday = data.billed.filter(
-    t => tripTime(t.billGeneratedAt) >= today,
-  );
+  const { billedToday } = data;
   const max = Math.max(
     data.pending.length,
     data.loading.length,
@@ -71,7 +70,8 @@ const AccountsDashboard = ({ navigation }) => {
       subtitle: `(${data.loading.length} coming next)`,
       icon: 'package-variant-closed',
       gradient: Colors.gradients.gold,
-      route: 'BillingInvoice',
+      route: 'AccountsBillPending',
+      params: { tab: 'loading' },
     },
     {
       id: 'pending',
@@ -79,7 +79,8 @@ const AccountsDashboard = ({ navigation }) => {
       value: pad(data.pending.length),
       icon: 'clock-alert-outline',
       gradient: [Colors.info, Colors.primary2],
-      route: 'BillingInvoice',
+      route: 'AccountsBillPending',
+      params: { tab: 'pending' },
     },
     {
       id: 'today',
@@ -87,7 +88,8 @@ const AccountsDashboard = ({ navigation }) => {
       value: pad(billedToday.length),
       icon: 'check-decagram-outline',
       gradient: Colors.gradients.purple,
-      route: 'BillingInvoice',
+      route: 'AccountsBillHistory',
+      params: { tab: 'today' },
     },
   ];
 
@@ -99,6 +101,8 @@ const AccountsDashboard = ({ navigation }) => {
       heightPct: pct(data.loading.length, max),
       icon: 'package-variant-closed',
       colors: Colors.gradients.gold,
+      route: 'AccountsBillPending',
+      params: { tab: 'loading' },
     },
     {
       key: 'pending',
@@ -107,6 +111,8 @@ const AccountsDashboard = ({ navigation }) => {
       heightPct: pct(data.pending.length, max),
       icon: 'clock-alert-outline',
       colors: Colors.gradients.purple,
+      route: 'AccountsBillPending',
+      params: { tab: 'pending' },
     },
     {
       key: 'billed',
@@ -115,6 +121,8 @@ const AccountsDashboard = ({ navigation }) => {
       heightPct: pct(billedToday.length, max),
       icon: 'check-decagram-outline',
       colors: Colors.gradients.green,
+      route: 'AccountsBillHistory',
+      params: { tab: 'today' },
     },
   ];
 
@@ -142,28 +150,39 @@ const AccountsDashboard = ({ navigation }) => {
       };
     });
 
-  const recent = [...data.billed]
+  const recent = [...billedToday]
     .sort((a, b) => tripTime(b.billGeneratedAt) - tripTime(a.billGeneratedAt))
     .slice(0, 3)
     .map((trip, i) => ({
       id: trip.id,
-      title: `${trip.billNumber || trip.tripNumber || 'Bill'} – ${tripVehicleNumber(trip)}`,
+      title: `${
+        trip.billNumber || trip.tripNumber || 'Bill'
+      } – ${tripVehicleNumber(trip)}`,
       meta: `${trip.gateOutAt ? 'Exited' : 'At gate for exit'} • ${fmtTime(
         tripTime(trip.billGeneratedAt),
       )}`,
       icon: 'file-check-outline',
       iconColor: [Colors.success, Colors.info, Colors.accent][i],
       iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],
+      route: 'AccountsBillHistory',
+      params: { tab: 'today' },
     }));
 
   return (
     <RoleDashboard
       navigation={navigation}
+      onRefresh={load}
+      alertsLink={{ route: 'AccountsBillPending', params: { tab: 'pending' } }}
+      recentLink={{ route: 'AccountsBillHistory', params: { tab: 'today' } }}
       active="AccountsDashboard"
       unreadCount={0}
       tiles={tiles}
       barsTitle="Today's Billing"
-      barsLink={{ label: 'Billing →', route: 'BillingInvoice' }}
+      barsLink={{
+        label: 'Billing →',
+        route: 'AccountsBillHistory',
+        params: { tab: 'today' },
+      }}
       bars={bars}
       alertsTitle="Loaded by Dispatch"
       alerts={
@@ -178,7 +197,6 @@ const AccountsDashboard = ({ navigation }) => {
                 badgeBg: Colors.successBg,
                 color: Colors.success,
                 icon: 'check-circle-outline',
-                route: 'BillingInvoice',
               },
             ]
       }
@@ -190,7 +208,7 @@ const AccountsDashboard = ({ navigation }) => {
               {
                 id: 'none',
                 title: 'No bills yet today',
-                meta: 'Generate from Billing',
+                meta: 'Bills made today will appear here',
                 icon: 'file-outline',
                 iconColor: Colors.textMuted,
                 iconBg: Colors.cardColorLight,

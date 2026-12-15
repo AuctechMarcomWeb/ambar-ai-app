@@ -13,6 +13,7 @@ export const ROLE = Object.freeze({
   DISPATCH: 'DISPATCH',
   GATE: 'GATE',
   LOADING: 'LOADING',
+  ACCOUNT: 'ACCOUNT',
   EMPLOYEE: 'EMPLOYEE',
   DRIVER_TRANSPORTER: 'DRIVER_TRANSPORTER',
 });
@@ -28,12 +29,13 @@ export const ROLE_LABELS = Object.freeze({
   [ROLE.DISPATCH]: 'Dispatch',
   [ROLE.GATE]: 'Gate',
   [ROLE.LOADING]: 'Loading',
+  [ROLE.ACCOUNT]: 'Accounts',
   [ROLE.EMPLOYEE]: 'Employee',
   [ROLE.DRIVER_TRANSPORTER]: 'Driver / Transporter',
 });
 
-// Purane frontend names / backend se aane wale human-readable names.
-// Sabko canonical enum value me convert karta hai.
+// Old frontend names / human-readable names coming from the backend.
+// Converts all of them to the canonical enum value.
 const ROLE_ALIASES = {
   SUPERADMIN: ROLE.SUPERADMIN,
   SUPER_ADMIN: ROLE.SUPERADMIN,
@@ -70,6 +72,11 @@ const ROLE_ALIASES = {
   'Loading and Unloading Staff': ROLE.LOADING,
   LoadingUnloadingStaff: ROLE.LOADING,
   UnloadingManager: ROLE.LOADING,
+  ACCOUNT: ROLE.ACCOUNT,
+  ACCOUNTS: ROLE.ACCOUNT,
+  Account: ROLE.ACCOUNT,
+  Accounts: ROLE.ACCOUNT,
+  'Accounts Manager': ROLE.ACCOUNT,
   EMPLOYEE: ROLE.EMPLOYEE,
   Employee: ROLE.EMPLOYEE,
   Employees: ROLE.EMPLOYEE,
@@ -83,7 +90,7 @@ const ROLE_ALIASES = {
   'Drivers and Transporters': ROLE.DRIVER_TRANSPORTER,
 };
 
-// High -> low. Backend `roles` ek array hai, isliye ek primary role chunne ke liye.
+// High -> low. Backend `roles` is an array, so this picks one primary role.
 const ROLE_PRIORITY = [
   ROLE.SUPERADMIN,
   ROLE.ADMIN,
@@ -93,6 +100,7 @@ const ROLE_PRIORITY = [
   ROLE.DISPATCH,
   ROLE.GATE,
   ROLE.LOADING,
+  ROLE.ACCOUNT,
   ROLE.DRIVER_TRANSPORTER,
   ROLE.EMPLOYEE,
 ];
@@ -103,8 +111,8 @@ const sortByPriority = roles =>
   );
 
 /**
- * Kisi bhi role string/array ko canonical enum value me convert karo.
- * Unknown role ke liye '' return karta hai (admin access deny).
+ * Convert any role string/array to the canonical enum value.
+ * Returns '' for an unknown role (admin access denied).
  */
 export const normalizeRole = role => {
   if (!role) return '';
@@ -114,7 +122,7 @@ export const normalizeRole = role => {
     return sortByPriority(role.map(normalizeRole).filter(Boolean))[0] || '';
   }
 
-  // User object directly pass ho jaye to bhi chal jaye
+  // Also works when a user object is passed directly
   if (typeof role === 'object') {
     return normalizeRole(role.role || role.roles || role.user?.role);
   }
@@ -136,6 +144,7 @@ export const normalizeRole = role => {
     return ROLE.GATE;
   if (compact.includes('loading') || compact.includes('unload'))
     return ROLE.LOADING;
+  if (compact.includes('account')) return ROLE.ACCOUNT;
   if (compact.includes('driver') || compact.includes('transporter'))
     return ROLE.DRIVER_TRANSPORTER;
   if (compact.includes('employee') || compact.includes('operator'))
@@ -157,7 +166,7 @@ export const getUserRoles = user => {
 /** Primary role for dashboard/menu routing. */
 export const getPrimaryRole = user => getUserRoles(user)[0] || '';
 
-/** Multi-role support: user ke paas diye gaye roles me se koi hai? */
+/** Multi-role support: does the user have any of the given roles? */
 export const hasRole = (user, roles) => {
   const expected = (Array.isArray(roles) ? roles : [roles]).map(normalizeRole);
   return getUserRoles(user).some(role => expected.includes(role));

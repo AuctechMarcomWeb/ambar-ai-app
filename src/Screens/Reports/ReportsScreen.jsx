@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -6,71 +6,93 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
+  RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
-import useWorkflow, { useNow } from '../../hooks/useWorkflow';
-import { fmtTime, isLate, isOpen } from '../../utils/workflow';
+import { fmtDur } from '../../utils/workflow';
+import { formatTripTime, formatTripDate, TRIP_STATUS_LABELS } from '../../utils/trip';
+import { getDashboardReport } from '../../api/reports';
 import { navigateTo } from '../../navigation/navigationRef';
 
+// Reports – live /reports/dashboard API (SUPERADMIN / ADMIN / DIRECTOR / HOD only)
 const TABS = [
   { key: 'reports', label: 'Reports' },
   { key: 'audit', label: 'Audit Log' },
 ];
 
-const ReportsScreen = ({ navigation }) => {
-  const [tab, setTab] = useState('reports');
-  const now = useNow(15000);
-  const {
-    vehicles = [],
-    trips = [],
-    visitors = [],
-    audit = [],
-    myNotifications = [],
-  } = useWorkflow();
+const RANGES = [
+  { key: 'today', label: 'Today' },
+  { key: '7d', label: '7 Days' },
+  { key: '30d', label: '30 Days' },
+];
 
-  const openVehicles = vehicles.filter(v => isOpen(v));
-  const lateVehicles = openVehicles.filter(v => isLate(v, now));
-  const outward = vehicles.filter(v => v.cat === 'Outward');
-  const inward = vehicles.filter(v => v.cat === 'Inward');
-  const exited = vehicles.filter(v => !isOpen(v));
+const ACTION_LABEL = {
+  ARRIVED_AT_FACTORY: 'Arrived at factory',
+  GATE_IN: 'Gate-In',
+  TRIP_ASSIGNED: 'Assigned to dispatch',
+  ACKNOWLEDGE_DELAY: 'Delay acknowledged',
+  LOADING_STARTED: 'Loading started',
+  LOADING_COMPLETE: 'Loading complete',
+  BILL_GENERATED: 'Bill generated',
+  GATE_OUT: 'Gate-Out',
+  IN_TRANSIT: 'In transit',
+  ARRIVED_AT_CUSTOMER: 'Reached customer',
+  UNLOADING_COMPLETE: 'Unloading complete',
+  RETURN_TO_FACTORY: 'Returning to factory',
+  TRIP_COMPLETE: 'Trip complete',
+  EXPENSE_ADDED: 'Expense added',
+  CANCELLED: 'Cancelled',
+};
 
-  const activeTrips = trips.filter(t => t.st < 6);
-  const gateTrips = trips.filter(t => t.st === 1);
-  const completedTrips = trips.filter(t => t.st === 6);
-  const insideVisitors = visitors.filter(v => !v.ex);
-  const exitedVisitors = visitors.filter(v => v.ex);
-  const alerts = myNotifications.filter(n => n.kind === 'bad');
-  const latestAlert = alerts[0];
+const money = n =>
+  `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const str = n => String(n ?? 0);
 
-  const generatedOn = `Updated ${fmtTime(now)}`;
+const buildReports = data => {
+  const live = data.live || {};
+  const period = data.period || {};
+  const sla = data.sla || { items: [] };
+  const statusCounts = live.statusCounts || {};
+  const recent = data.recent || [];
 
-  const reports = [
+  return [
     {
       id: 'vehicles',
       title: 'Vehicle Movement',
-      description: 'Gate → allocation → loading → exit',
+      description: 'Gate-in → loading → bill → gate-out',
       icon: 'truck-delivery-outline',
       color: colors.primary || '#1E9E3A',
       bg: colors.primaryLight || '#E6F6E8',
       metrics: [
-        { label: 'Total Vehicles', value: String(vehicles.length) },
-        { label: 'Active', value: String(openVehicles.length) },
-        { label: 'Exited', value: String(exited.length) },
+        { label: 'Gate In', value: str(period.gateIn) },
+        { label: 'Gate Out', value: str(period.gateOut) },
+        { label: 'Inside Now', value: str(live.inside) },
       ],
-      highlight: `${outward.length} outward · ${inward.length} inward movements recorded in the live workflow.`,
+      highlight: `${period.outward || 0} outward · ${period.inward || 0} inward gate-ins in this period.`,
       sections: [
         {
-          title: 'Movement Breakdown',
+          title: 'Stage Throughput',
           rows: [
-            { label: 'Outward vehicles', value: String(outward.length) },
-            { label: 'Inward vehicles', value: String(inward.length) },
-            { label: 'Completed / exited', value: String(exited.length) },
-            { label: 'Currently active', value: String(openVehicles.length) },
+            { label: 'Arrived at factory', value: str(period.arrived) },
+            { label: 'Gate-In complete', value: str(period.gateIn) },
+            { label: 'Assigned to dispatch', value: str(period.assigned) },
+            { label: 'Loading complete', value: str(period.loaded) },
+            { label: 'Bill generated', value: str(period.billed) },
+            { label: 'Gate-Out complete', value: str(period.gateOut) },
+          ],
+        },
+        {
+          title: 'Movement Split (gate-in)',
+          rows: [
+            { label: 'Outward (Outloading)', value: str(period.outward) },
+            { label: 'Inward (Inloading)', value: str(period.inward) },
           ],
         },
       ],
@@ -78,76 +100,84 @@ const ReportsScreen = ({ navigation }) => {
     {
       id: 'trips',
       title: 'Trip Status',
-      description: 'Driver trip lifecycle & deliveries',
+      description: 'Live trip lifecycle & deliveries',
       icon: 'map-marker-path',
       color: colors.info || '#2563EB',
       bg: colors.infoBg || 'rgba(37,99,235,0.12)',
       metrics: [
-        { label: 'Active Trips', value: String(activeTrips.length) },
-        { label: 'At Gate', value: String(gateTrips.length) },
-        { label: 'Completed', value: String(completedTrips.length) },
+        { label: 'Open Trips', value: str(live.open) },
+        { label: 'On Road', value: str(live.onRoad) },
+        { label: 'Completed', value: str(period.completed) },
       ],
-      highlight: activeTrips.length
-        ? `${activeTrips.length} trip(s) in progress; ${gateTrips.length} waiting at gate.`
+      highlight: live.open
+        ? `${live.open} trip(s) open; ${live.atGate || 0} waiting at gate, ${live.onRoad || 0} on road.`
         : 'No trips are currently in progress.',
       sections: [
         {
-          title: 'Trip Breakdown',
-          rows: [
-            { label: 'Total trips', value: String(trips.length) },
-            { label: 'In progress', value: String(activeTrips.length) },
-            { label: 'Waiting at gate', value: String(gateTrips.length) },
-            { label: 'Completed', value: String(completedTrips.length) },
-          ],
+          title: 'Current Status (all trips)',
+          rows: Object.keys(TRIP_STATUS_LABELS)
+            .filter(k => statusCounts[k])
+            .map(k => ({ label: TRIP_STATUS_LABELS[k], value: str(statusCounts[k]) })),
+        },
+        {
+          title: 'Day-wise (arrived / completed)',
+          rows: (data.trend || [])
+            .slice()
+            .reverse()
+            .filter(d => d.arrived || d.completed)
+            .slice(0, 15)
+            .map(d => ({ label: formatTripDate(d.date), value: `${d.arrived} / ${d.completed}` })),
         },
       ],
     },
     {
-      id: 'gate',
-      title: 'Gate Entry Register',
-      description: 'Visitor & other vehicle entries',
-      icon: 'gate',
+      id: 'expenses',
+      title: 'Trip Expenses',
+      description: 'Driver expenses (toll, diesel …)',
+      icon: 'cash-multiple',
       color: colors.accent || '#5B2FC9',
       bg: colors.primaryBg || 'rgba(91,47,201,0.12)',
       metrics: [
-        { label: 'Total Entries', value: String(visitors.length) },
-        { label: 'Inside Now', value: String(insideVisitors.length) },
-        { label: 'Exited', value: String(exitedVisitors.length) },
+        { label: 'Total', value: money(period.expenseTotal) },
+        { label: 'Entries', value: str(period.expenseCount) },
       ],
-      highlight: insideVisitors.length
-        ? `${insideVisitors.length} vehicle(s) currently inside the premises.`
-        : 'No visitor vehicle is currently inside.',
+      highlight: period.expenseCount
+        ? `${period.expenseCount} expense(s) worth ${money(period.expenseTotal)} in this period.`
+        : 'No expenses recorded in this period.',
       sections: [
         {
-          title: 'Entry Breakdown',
-          rows: visitors.slice(0, 8).map(v => ({
-            label: `${v.no} · ${v.nm || v.ty}`,
-            value: v.ex ? `Exited ${fmtTime(v.ex)}` : `In ${fmtTime(v.en)}`,
-          })),
+          title: 'Summary',
+          rows: [
+            { label: 'Total amount', value: money(period.expenseTotal) },
+            { label: 'Number of entries', value: str(period.expenseCount) },
+            {
+              label: 'Avg per trip completed',
+              value: period.completed ? money(period.expenseTotal / period.completed) : '—',
+            },
+          ],
         },
       ],
     },
     {
       id: 'sla',
       title: 'SLA & Escalations',
-      description: 'Breaches and role notifications',
+      description: 'Stages running over time limit',
       icon: 'timer-alert-outline',
       color: colors.danger || '#E53935',
       bg: colors.dangerBg || 'rgba(229,57,53,0.12)',
       metrics: [
-        { label: 'Open Alerts', value: String(alerts.length) },
-        { label: 'SLA Breaches', value: String(lateVehicles.length) },
-        { label: 'Notifications', value: String(myNotifications.length) },
+        { label: 'Overdue', value: str(sla.overdue) },
+        { label: 'Not Acked', value: str(sla.unacknowledged) },
       ],
-      highlight: latestAlert
-        ? latestAlert.text
+      highlight: sla.items?.length
+        ? `${sla.items[0].vehicleRegNo} – ${sla.items[0].stage} (${sla.items[0].owner}) ${fmtDur(sla.items[0].minutes)}`
         : 'No active escalations. All stages are within SLA.',
       sections: [
         {
-          title: 'Active Alerts',
-          rows: alerts.slice(0, 8).map(a => ({
-            label: a.text,
-            value: fmtTime(a.at),
+          title: 'Overdue Stages',
+          rows: (sla.items || []).map(i => ({
+            label: `${i.vehicleRegNo} · ${i.stage} · ${i.owner}`,
+            value: `${fmtDur(i.minutes)}${i.acknowledged ? ' ✓' : ''}`,
           })),
         },
       ],
@@ -155,31 +185,77 @@ const ReportsScreen = ({ navigation }) => {
     {
       id: 'audit',
       title: 'Audit Trail',
-      description: 'Every workflow change with user & time',
+      description: 'Every trip change with user & time',
       icon: 'history',
       color: colors.warning || '#F59E0B',
       bg: colors.warningBg || 'rgba(245,158,11,0.14)',
       metrics: [
-        { label: 'Total Events', value: String(audit.length) },
-        {
-          label: 'Last Event',
-          value: audit.length ? fmtTime(audit[0].at) : '—',
-        },
+        { label: 'Recent Events', value: str(recent.length) },
+        { label: 'Last Event', value: recent.length ? formatTripTime(recent[0].performedAt) : '—' },
       ],
-      highlight: audit.length
-        ? `${audit[0].user || 'System'} — ${audit[0].act} on ${audit[0].rec}`
-        : 'No workflow changes recorded yet.',
+      highlight: recent.length
+        ? `${recent[0].performer?.name || 'System'} — ${ACTION_LABEL[recent[0].action] || recent[0].action} on ${recent[0].vehicleRegNo || recent[0].tripNumber}`
+        : 'No trip changes recorded yet.',
       sections: [
         {
           title: 'Recent Activity',
-          rows: audit.slice(0, 10).map(a => ({
-            label: `${a.act} · ${a.rec}`,
-            value: `${a.user || 'System'} · ${fmtTime(a.at)}`,
+          rows: recent.map(a => ({
+            label: `${ACTION_LABEL[a.action] || a.action} · ${a.vehicleRegNo || a.tripNumber || '-'}`,
+            value: `${a.performer?.name || 'System'} · ${formatTripTime(a.performedAt)}`,
           })),
         },
       ],
     },
   ];
+};
+
+const ReportsScreen = ({ navigation, route }) => {
+  const [tab, setTab] = useState(route?.params?.tab || 'reports');
+  const [range, setRange] = useState('today');
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (rangeKey = range) => {
+    const res = await getDashboardReport(rangeKey);
+    if (res.success && res.data) {
+      setData(res.data);
+      setError('');
+    } else {
+      setError(
+        res.status === 403
+          ? 'Reports are available to Admin / Director only.'
+          : res.message || 'Could not load report.',
+      );
+    }
+    setLoading(false);
+    setRefreshing(false);
+  }, [range]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    load();
+  };
+
+  const changeRange = key => {
+    if (key === range) return;
+    setLoading(true);
+    setRange(key);
+  };
+
+  const reports = data ? buildReports(data) : [];
+  const audit = data?.recent || [];
+  const rangeLabel = RANGES.find(r => r.key === range)?.label || 'Today';
+  const generatedOn = data?.generatedAt
+    ? `Updated ${formatTripTime(data.generatedAt)}`
+    : 'Updated —';
 
   const handleBack = () => {
     if (navigation?.canGoBack?.()) {
@@ -194,7 +270,7 @@ const ReportsScreen = ({ navigation }) => {
       ...report,
       status: 'Live',
       statusColor: report.color,
-      dateRange: 'Current workflow',
+      dateRange: rangeLabel,
       generatedOn,
     };
     navigation?.navigate?.('ReportDetails', { report: fullReport });
@@ -260,22 +336,24 @@ const ReportsScreen = ({ navigation }) => {
       <View style={styles.auditBody}>
         <View style={styles.auditTop}>
           <Text style={styles.auditAction} numberOfLines={1}>
-            {item.act}
+            {ACTION_LABEL[item.action] || item.action}
           </Text>
-          <Text style={styles.auditTime}>{fmtTime(item.at)}</Text>
+          <Text style={styles.auditTime}>{formatTripTime(item.performedAt)}</Text>
         </View>
         <Text style={styles.auditMeta} numberOfLines={1}>
-          {item.mod} · {item.rec}
+          {item.tripNumber || '-'} · {item.vehicleRegNo || '-'}
         </Text>
-        {item.pv !== '-' || item.nv !== '-' ? (
+        {item.note ? (
           <Text style={styles.auditChange} numberOfLines={1}>
-            {item.pv || '-'} → {item.nv || '-'}
+            {item.note}
           </Text>
         ) : null}
-        <Text style={styles.auditUser}>by {item.user || 'System'}</Text>
+        <Text style={styles.auditUser}>by {item.performer?.name || 'System'}</Text>
       </View>
     </View>
   );
+
+  const live = data?.live || {};
 
   return (
     <AppLayout statusBarColor={colors.primary2 || '#0B1F5C'}>
@@ -301,19 +379,38 @@ const ReportsScreen = ({ navigation }) => {
         {/* Live summary */}
         <View style={styles.summaryRow}>
           <View style={styles.summaryBox}>
-            <Text style={styles.summaryValue}>{openVehicles.length}</Text>
-            <Text style={styles.summaryLabel}>Active Vehicles</Text>
+            <Text style={styles.summaryValue}>{live.inside ?? '–'}</Text>
+            <Text style={styles.summaryLabel}>Inside Factory</Text>
           </View>
           <View style={styles.summaryBox}>
-            <Text style={styles.summaryValue}>{activeTrips.length}</Text>
+            <Text style={styles.summaryValue}>{live.onRoad ?? '–'}</Text>
             <Text style={styles.summaryLabel}>Live Trips</Text>
           </View>
           <View style={styles.summaryBox}>
             <Text style={[styles.summaryValue, { color: colors.danger }]}>
-              {alerts.length}
+              {data?.sla?.overdue ?? '–'}
             </Text>
-            <Text style={styles.summaryLabel}>Open Alerts</Text>
+            <Text style={styles.summaryLabel}>SLA Overdue</Text>
           </View>
+        </View>
+
+        {/* Period */}
+        <View style={styles.tabs}>
+          {RANGES.map(r => {
+            const active = range === r.key;
+            return (
+              <TouchableOpacity
+                key={r.key}
+                style={[styles.tab, active && styles.tabActive]}
+                activeOpacity={0.75}
+                onPress={() => changeRange(r.key)}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {r.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Tabs */}
@@ -335,30 +432,42 @@ const ReportsScreen = ({ navigation }) => {
           })}
         </View>
 
-        <FlatList
-          data={tab === 'reports' ? reports : audit}
-          renderItem={tab === 'reports' ? renderReport : renderAudit}
-          keyExtractor={item =>
-            (item.id || `${item.at}-${item.act}`).toString()
-          }
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <View style={styles.emptyIcon}>
-                <Icon
-                  name="file-chart-outline"
-                  size={32}
-                  color={colors.primary}
-                />
+        {loading && !refreshing ? (
+          <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        ) : (
+          <FlatList
+            data={error ? [] : tab === 'reports' ? reports : audit}
+            renderItem={tab === 'reports' ? renderReport : renderAudit}
+            keyExtractor={item => String(item.id)}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.list}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={[colors.primary]}
+                tintColor={colors.primary}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.empty}>
+                <View style={styles.emptyIcon}>
+                  <Icon
+                    name={error ? 'lock-outline' : 'file-chart-outline'}
+                    size={32}
+                    color={colors.primary}
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {error ? 'Report unavailable' : 'No data yet'}
+                </Text>
+                <Text style={styles.emptyText}>
+                  {error || 'Reports are built from live trip activity.'}
+                </Text>
               </View>
-              <Text style={styles.emptyTitle}>No data yet</Text>
-              <Text style={styles.emptyText}>
-                Reports are built from live workflow activity.
-              </Text>
-            </View>
-          }
-        />
+            }
+          />
+        )}
       </View>
     </AppLayout>
   );

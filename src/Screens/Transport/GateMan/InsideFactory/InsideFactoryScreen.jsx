@@ -64,7 +64,7 @@ const InsideFactoryScreen = ({ navigation }) => {
         (Array.isArray(result.data) ? result.data : []).map(toInsideRow),
       );
     } else {
-      Alert.alert('Error', result.message || 'Vehicles load nahi ho paye.');
+      Alert.alert('Error', result.message || 'Could not load vehicles.');
     }
     setLoading(false);
     setRefreshing(false);

@@ -6,8 +6,8 @@ const companyApi = createAxiosInstance('companies');
 const customerApi = createAxiosInstance('customers');
 // Backend: ambar-ai-backend/routes/user.routes.js → /api/v1/users
 const userApi = createAxiosInstance('users');
-// Backend: ambar-ai-backend/routes/material.routes.js → /api/v1/materials
-const materialApi = createAxiosInstance('materials');
+// Backend: ambar-ai-backend/routes/unit.routes.js → /api/v1/units
+const unitApi = createAxiosInstance('units');
 
 const normalizeResponse = response => {
   const body = response?.data || {};
@@ -63,8 +63,15 @@ export const getCustomers = (params = {}) =>
 export const getDispatchManagers = () => get(userApi, '/dispatch-managers');
 
 /**
- * Units list (distinct defaultUnit from active materials).
+ * Units list from Unit master (/units/active). No hardcoded defaults.
  */
-export const getUnits = () => get(materialApi, '/units');
+export const getUnits = async () => {
+  // Unit master (ACTIVE only). Screens need unitSymbol strings: ['KG', 'TON', ...]
+  const res = await get(unitApi, '/active');
+  if (res.success && Array.isArray(res.data)) {
+    res.data = res.data.map(u => u.unitSymbol).filter(Boolean);
+  }
+  return res;
+};
 
 export default { getCompanies, getCustomers, getDispatchManagers, getUnits };

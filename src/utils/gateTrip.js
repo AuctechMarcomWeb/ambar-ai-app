@@ -11,10 +11,17 @@ export const GATE_INSIDE_STATUSES = [
 ];
 
 // Everything the gate handles in a day (for Today's Entries).
+// Includes statuses after gate-out, so a vehicle that entered today still
+// counts after it has left / completed. Filter by gateInAt = today.
 export const GATE_TODAY_STATUSES = [
   ...GATE_INSIDE_STATUSES,
   'BILL_GENERATED',
   'GATE_OUT_COMPLETE',
+  'IN_TRANSIT',
+  'ARRIVED_AT_CUSTOMER',
+  'UNLOADING_COMPLETE',
+  'RETURN_TO_FACTORY',
+  'TRIP_COMPLETE',
 ];
 
 export const MOVEMENT_OPTIONS = [
@@ -117,9 +124,9 @@ const capturePhoto = async type => {
   return response?.assets?.[0]?.uri || null;
 };
 
-export const askForPhoto = () =>
+export const askForPhoto = (title = 'Gate Photo') =>
   new Promise(resolve => {
-    Alert.alert('Gate Photo', 'How would you like to add the photo?', [
+    Alert.alert(title, 'How would you like to add the photo?', [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
       { text: 'Camera', onPress: () => resolve(capturePhoto('camera')) },
       { text: 'Gallery', onPress: () => resolve(capturePhoto('gallery')) },

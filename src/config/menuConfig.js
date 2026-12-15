@@ -530,9 +530,11 @@ export const ROLE_MENUS = {
 
   [ROLE.LOADING]: ['Dashboard', 'Transport', 'WorkManagement'],
 
+  [ROLE.ACCOUNT]: ['Dashboard', 'Transport', 'Monitoring'],
+
   [ROLE.EMPLOYEE]: ['Dashboard', 'WorkManagement', 'Monitoring'],
 
-  // Driver ko Work Management (Tasks) nahi dikhta — sirf Dashboard + Transport (Live Trips)
+  // Driver does not see Work Management (Tasks) — only Dashboard + Transport (Live Trips)
   [ROLE.DRIVER_TRANSPORTER]: ['Dashboard', 'Transport'],
 };
 
@@ -540,7 +542,7 @@ export const ROLE_MENUS = {
 // 4. ROLE NORMALIZATION
 // ----------------------------------------------------
 
-// normalizeRole aab config/roles.js se aata hai (backend enum ke saath sync).
+// normalizeRole now comes from config/roles.js (in sync with the backend enum).
 export { normalizeRole } from './roles';
 
 // ----------------------------------------------------

@@ -18,17 +18,17 @@ export const ROLE = {
   TM: ENUM_ROLE.TRANSPORT_MANAGER,
   DM: ENUM_ROLE.DISPATCH,
   UM: ENUM_ROLE.LOADING,
-  AC: ENUM_ROLE.EMPLOYEE,
+  AC: ENUM_ROLE.ACCOUNT,
   DRIVER: ENUM_ROLE.DRIVER_TRANSPORTER,
 };
 
 export const ROLE_LABEL = {
   ...ROLE_LABELS,
-  [ROLE.AC]: 'Employee / Accounts',
+  [ROLE.AC]: 'Accounts',
 };
 
-// Backend bhej sakta hai "SUPERADMIN", "GateSecurityStaff", "Transport Manager" ...
-// Sabko canonical enum value me map karo.
+// Backend may send "SUPERADMIN", "GateSecurityStaff", "Transport Manager" ...
+// Map all of them to the canonical enum value.
 export const normalizeRole = role => normalizeEnumRole(role);
 
 // Admin-level roles (dashboard / full workflow access)
@@ -50,6 +50,7 @@ export const HOME_ROUTE = {
   [ROLE.DISPATCH]: 'DispatchManagerDashboard',
   [ROLE.LOADING]: 'VehicleWorkflow',
   [ROLE.EMPLOYEE]: 'Dashboard',
+  [ROLE.ACCOUNT]: 'AccountsDashboard',
   [ROLE.GATE]: 'GateDashboard',
   [ROLE.DRIVER_TRANSPORTER]: 'DriverDashboard',
 };

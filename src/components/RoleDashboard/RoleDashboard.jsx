@@ -1,7 +1,15 @@
 // Same simple layout as the Gateman dashboard – reused for every role.
 // Props: tiles (4), bars (3), alerts, recent, titles & bottom-nav key.
-import React from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  Dimensions,
+  RefreshControl,
+} from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 
@@ -23,12 +31,33 @@ const RoleDashboard = ({
   recentTitle = 'Recent',
   recent = [],
   unreadCount = 0,
+  onRefresh, // async () => void — pull-to-refresh
+  alertsLink, // { route, params } – alerts "All →" (role screen in Transport/<Role>/)
+  recentLink, // { route, params } – recent "All →"
 }) => {
+  const alertsAll = () => go(alertsLink?.route, alertsLink?.params);
+  const recentAll = () => go(recentLink?.route, recentLink?.params);
   const go = (route, params) => route && navigation?.navigate?.(route, params);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <View style={styles.screenRoot}>
-      <LinearGradient colors={Colors.gradients.navy} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.fixedHeaderWrap}>
+      <LinearGradient
+        colors={Colors.gradients.navy}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.fixedHeaderWrap}
+      >
         <DashboardHeader
           unreadCount={unreadCount}
           onNotificationPress={() => go('Notifications')}
@@ -36,15 +65,42 @@ const RoleDashboard = ({
         />
       </LinearGradient>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[Colors.primary]}
+              tintColor={Colors.primary}
+            />
+          ) : undefined
+        }
+      >
         <View style={styles.bodyContainer}>
           {/* Main 2x2 Action & Count Tiles */}
           <View style={styles.gateSectionCard}>
             <View style={styles.gateTilesGrid}>
               {tiles.map(tile => (
-                <TouchableOpacity key={tile.id} activeOpacity={0.86} onPress={() => go(tile.route, tile.params)} style={styles.gateTileTouch}>
-                  <LinearGradient colors={tile.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gateTileGradient}>
-                    <MaterialCommunityIcons name={tile.icon} size={28} color={Colors.textInverse} />
+                <TouchableOpacity
+                  key={tile.id}
+                  activeOpacity={0.86}
+                  onPress={() => go(tile.route, tile.params)}
+                  style={styles.gateTileTouch}
+                >
+                  <LinearGradient
+                    colors={tile.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.gateTileGradient}
+                  >
+                    <MaterialCommunityIcons
+                      name={tile.icon}
+                      size={28}
+                      color={Colors.textInverse}
+                    />
                     <Text style={styles.gateTileTitle} numberOfLines={1}>
                       {tile.title}
                     </Text>
@@ -65,25 +121,54 @@ const RoleDashboard = ({
           <View style={styles.activityCard}>
             <View style={styles.activityHeader}>
               <View style={styles.activityTitleWrap}>
-                <MaterialCommunityIcons name="chart-bar" size={16} color={Colors.accent} />
+                <MaterialCommunityIcons
+                  name="chart-bar"
+                  size={16}
+                  color={Colors.accent}
+                />
                 <Text style={styles.miniCardTitle}>{barsTitle}</Text>
               </View>
-              <TouchableOpacity activeOpacity={0.75} onPress={() => go(barsLink.route)}>
-                <Text style={styles.viewReportLink}>{barsLink.label}</Text>
-              </TouchableOpacity>
+              {barsLink ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  onPress={() => go(barsLink.route, barsLink.params)}
+                >
+                  <Text style={styles.viewReportLink}>{barsLink.label}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
             <View style={styles.barsRow}>
               {bars.map(bar => (
-                <View key={bar.key} style={styles.barColumn}>
+                <TouchableOpacity
+                  key={bar.key}
+                  activeOpacity={bar.route ? 0.75 : 1}
+                  disabled={!bar.route}
+                  onPress={() => go(bar.route, bar.params)}
+                  style={styles.barColumn}
+                >
                   <Text style={styles.barCount}>{bar.count}</Text>
                   <View style={styles.barTrack}>
-                    <LinearGradient colors={bar.colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.barFill, { height: `${Math.round(bar.heightPct * 100)}%` }]} />
+                    <LinearGradient
+                      colors={bar.colors}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 0, y: 1 }}
+                      style={[
+                        styles.barFill,
+                        { height: `${Math.round(bar.heightPct * 100)}%` },
+                      ]}
+                    />
                   </View>
-                  <MaterialCommunityIcons name={bar.icon} size={14} color={Colors.textSecondary} style={styles.barIcon} />
+                  <MaterialCommunityIcons
+                    name={bar.icon}
+                    size={14}
+                    color={Colors.textSecondary}
+                    style={styles.barIcon}
+                  />
                   <Text style={styles.barLabel} numberOfLines={1}>
                     {bar.label}
                   </Text>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           </View>
@@ -91,19 +176,38 @@ const RoleDashboard = ({
           {/* Alerts + Recent */}
           <View style={styles.bottomSplitRow}>
             <View style={styles.attentionCard}>
-              <View style={styles.splitHeader}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                disabled={!alertsLink}
+                onPress={alertsAll}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={styles.splitHeader}
+              >
                 <View style={styles.splitTitleLeft}>
-                  <MaterialCommunityIcons name="bell-ring-outline" size={16} color={Colors.danger} />
+                  <MaterialCommunityIcons
+                    name="bell-ring-outline"
+                    size={16}
+                    color={Colors.danger}
+                  />
                   <Text style={styles.splitTitle}>{alertsTitle}</Text>
                 </View>
-                <TouchableOpacity activeOpacity={0.75} onPress={() => go('More')}>
+                {alertsLink ? (
                   <Text style={styles.viewAllLink}>All →</Text>
-                </TouchableOpacity>
-              </View>
+                ) : null}
+              </TouchableOpacity>
               {alerts.map(item => (
-                <TouchableOpacity key={item.id} activeOpacity={0.82} onPress={() => go(item.route, item.params)} style={[styles.attentionRow, { borderLeftColor: item.color }]}>
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.82}
+                  onPress={() => go(item.route, item.params)}
+                  style={[styles.attentionRow, { borderLeftColor: item.color }]}
+                >
                   <View style={styles.attentionIconCol}>
-                    <MaterialCommunityIcons name={item.icon} size={18} color={item.color} />
+                    <MaterialCommunityIcons
+                      name={item.icon}
+                      size={18}
+                      color={item.color}
+                    />
                   </View>
                   <View style={styles.attentionTextCol}>
                     <Text style={styles.attentionTitle} numberOfLines={2}>
@@ -113,30 +217,69 @@ const RoleDashboard = ({
                       {item.subtitle}
                     </Text>
                   </View>
-                  <View style={[styles.attentionBadge, { backgroundColor: item.badgeBg }]}>
-                    <Text style={[styles.attentionBadgeText, { color: item.color }]}>{item.badge}</Text>
+                  <View
+                    style={[
+                      styles.attentionBadge,
+                      { backgroundColor: item.badgeBg },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.attentionBadgeText, { color: item.color }]}
+                    >
+                      {item.badge}
+                    </Text>
                   </View>
                 </TouchableOpacity>
               ))}
             </View>
 
             <View style={styles.recentCard}>
-              <View style={styles.splitHeader}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                disabled={!recentLink}
+                onPress={recentAll}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={styles.splitHeader}
+              >
                 <View style={styles.splitTitleLeft}>
-                  <MaterialCommunityIcons name="history" size={16} color={Colors.success} />
+                  <MaterialCommunityIcons
+                    name="history"
+                    size={16}
+                    color={Colors.success}
+                  />
                   <Text style={styles.splitTitle}>{recentTitle}</Text>
                 </View>
-                <TouchableOpacity activeOpacity={0.75} onPress={() => go('ReportsList')}>
+                {recentLink ? (
                   <Text style={styles.viewAllLink}>All →</Text>
-                </TouchableOpacity>
-              </View>
+                ) : null}
+              </TouchableOpacity>
               {recent.map((act, idx) => (
-                <View key={act.id} style={styles.recentRow}>
+                <TouchableOpacity
+                  key={act.id}
+                  activeOpacity={0.8}
+                  // Row's own route → go there, otherwise the full activity list
+                  disabled={!act.route && !recentLink}
+                  onPress={() =>
+                    act.route ? go(act.route, act.params) : recentAll()
+                  }
+                  style={styles.recentRow}
+                >
                   <View style={styles.timelineCol}>
-                    <View style={[styles.recentIconCircle, { backgroundColor: act.iconBg }]}>
-                      <MaterialCommunityIcons name={act.icon} size={15} color={act.iconColor} />
+                    <View
+                      style={[
+                        styles.recentIconCircle,
+                        { backgroundColor: act.iconBg },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name={act.icon}
+                        size={15}
+                        color={act.iconColor}
+                      />
                     </View>
-                    {idx !== recent.length - 1 && <View style={styles.timelineLine} />}
+                    {idx !== recent.length - 1 && (
+                      <View style={styles.timelineLine} />
+                    )}
                   </View>
                   <View style={styles.recentTextCol}>
                     <Text style={styles.recentTitle} numberOfLines={2}>
@@ -146,7 +289,7 @@ const RoleDashboard = ({
                       {act.meta}
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           </View>
@@ -172,45 +315,183 @@ const styles = StyleSheet.create({
   fixedHeaderWrap: { zIndex: 10, elevation: 4 },
   scrollContent: { paddingBottom: 18 },
   bodyContainer: { paddingHorizontal: 11, marginTop: 12 },
-  gateSectionCard: { ...card, borderRadius: 18, padding: 10, marginBottom: 10, shadowOpacity: 0.08, shadowRadius: 5 },
-  gateTilesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  gateTileTouch: { width: (width - 52) / 2, marginBottom: 8, borderRadius: 14, overflow: 'hidden', elevation: 2, shadowColor: Colors.black, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 4 },
-  gateTileGradient: { minHeight: 88, paddingVertical: 10, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
-  gateTileTitle: { fontSize: 13.5, fontWeight: '800', color: Colors.textInverse, marginTop: 4, textAlign: 'center' },
-  gateTileSub: { fontSize: 11, fontWeight: '600', color: Colors.textInverse, marginTop: 1, textAlign: 'center' },
-  gateTileCount: { fontSize: 20, fontWeight: '800', color: Colors.textInverse, marginTop: 1 },
+  gateSectionCard: {
+    ...card,
+    borderRadius: 18,
+    padding: 10,
+    marginBottom: 10,
+    shadowOpacity: 0.08,
+    shadowRadius: 5,
+  },
+  gateTilesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  gateTileTouch: {
+    width: (width - 52) / 2,
+    marginBottom: 8,
+    borderRadius: 14,
+    overflow: 'hidden',
+    elevation: 2,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+  },
+  gateTileGradient: {
+    minHeight: 88,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gateTileTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: Colors.textInverse,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  gateTileSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textInverse,
+    marginTop: 1,
+    textAlign: 'center',
+  },
+  gateTileCount: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: Colors.textInverse,
+    marginTop: 1,
+  },
   activityCard: { ...card, borderRadius: 16, padding: 10, marginBottom: 10 },
-  miniCardTitle: { fontSize: 12.5, fontWeight: '700', color: Colors.TitleColor, flexShrink: 1 },
-  activityHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  miniCardTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.TitleColor,
+    flexShrink: 1,
+  },
+  activityHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   activityTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  viewReportLink: { fontSize: 10, fontWeight: '700', color: Colors.accent },
-  barsRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 108, paddingTop: 4 },
+  viewReportLink: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.accent,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  barsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    height: 108,
+    paddingTop: 4,
+  },
   barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  barCount: { fontSize: 10, fontWeight: '700', color: Colors.TitleColor, marginBottom: 3 },
-  barTrack: { width: 18, height: 62, borderRadius: 6, backgroundColor: Colors.cardColorLight, justifyContent: 'flex-end', overflow: 'hidden' },
+  barCount: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.TitleColor,
+    marginBottom: 3,
+  },
+  barTrack: {
+    width: 18,
+    height: 62,
+    borderRadius: 6,
+    backgroundColor: Colors.cardColorLight,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
   barFill: { width: '100%', borderRadius: 6 },
   barIcon: { marginTop: 4 },
-  barLabel: { fontSize: 8.5, color: Colors.textSecondary, fontWeight: '500', marginTop: 1 },
-  bottomSplitRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  barLabel: {
+    fontSize: 8.5,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  bottomSplitRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   attentionCard: { ...card, flex: 1.12, borderRadius: 16, padding: 10 },
   recentCard: { ...card, flex: 0.98, borderRadius: 16, padding: 10 },
-  splitHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  splitTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  splitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    minHeight: 32,
+  },
+  splitTitleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
   splitTitle: { fontSize: 12, fontWeight: '700', color: Colors.TitleColor },
-  viewAllLink: { fontSize: 10, fontWeight: '700', color: Colors.accent },
-  attentionRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.cardColorLight, borderRadius: 10, borderLeftWidth: 3, paddingVertical: 7, paddingHorizontal: 6, marginBottom: 6 },
+  viewAllLink: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.accent,
+    paddingVertical: 4,
+    paddingLeft: 6,
+  },
+  attentionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.cardColorLight,
+    borderRadius: 10,
+    borderLeftWidth: 3,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    marginBottom: 6,
+  },
   attentionIconCol: { marginRight: 5 },
   attentionTextCol: { flex: 1, marginRight: 4 },
-  attentionTitle: { fontSize: 10.5, fontWeight: '700', color: Colors.TitleColor, lineHeight: 13 },
+  attentionTitle: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: Colors.TitleColor,
+    lineHeight: 13,
+  },
   attentionSub: { fontSize: 9, color: Colors.secondary, marginTop: 1 },
   attentionBadge: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 },
   attentionBadgeText: { fontSize: 9, fontWeight: '700' },
-  recentRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
   timelineCol: { alignItems: 'center', marginRight: 7 },
-  recentIconCircle: { width: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  timelineLine: { width: 1.5, height: 20, backgroundColor: Colors.neutral.border, marginTop: 2 },
+  recentIconCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  timelineLine: {
+    width: 1.5,
+    height: 20,
+    backgroundColor: Colors.neutral.border,
+    marginTop: 2,
+  },
   recentTextCol: { flex: 1 },
-  recentTitle: { fontSize: 10.5, fontWeight: '700', color: Colors.TitleColor, lineHeight: 13 },
+  recentTitle: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: Colors.TitleColor,
+    lineHeight: 13,
+  },
   recentMeta: { fontSize: 9, color: Colors.secondary, marginTop: 2 },
 });
 

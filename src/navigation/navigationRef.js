@@ -1,7 +1,7 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 
-// Root-level ref: nested navigators (Drawer → Stack) ke andar se bhi
-// screen names directly resolve karne ke liye.
+// Root-level ref: resolves screen names directly even from inside
+// nested navigators (Drawer → Stack).
 export const navigationRef = createNavigationContainerRef();
 
 export const navigateTo = (name, params) => {
