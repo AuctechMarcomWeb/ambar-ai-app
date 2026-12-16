@@ -22,7 +22,9 @@ import BackHeader from '../../../../components/BackHeader/BackHeader';
 import { getTripsByStatus } from '../../../../api/trips';
 import {
   GATE_INSIDE_STATUSES,
+  fetchPrivateInside,
   formatGateDate,
+  privateVisitRow,
   formatGateTime,
   movementLabel,
   tripCompanyName,
@@ -57,13 +59,23 @@ const InsideFactoryScreen = ({ navigation }) => {
   const [searchText, setSearchText] = useState('');
 
   const loadVehicles = useCallback(async () => {
-    const result = await getTripsByStatus(GATE_INSIDE_STATUSES);
+    const [result, visits] = await Promise.all([
+      getTripsByStatus(GATE_INSIDE_STATUSES),
+      fetchPrivateInside(),
+    ]);
+    // + private / guest vehicles still inside
+    const privateRows = visits.map(v => ({
+      ...privateVisitRow(v),
+      statusColor: colors.success,
+    }));
 
     if (result.success) {
-      setVehicles(
-        (Array.isArray(result.data) ? result.data : []).map(toInsideRow),
-      );
+      setVehicles([
+        ...(Array.isArray(result.data) ? result.data : []).map(toInsideRow),
+        ...privateRows,
+      ]);
     } else {
+      setVehicles(privateRows);
       Alert.alert('Error', result.message || 'Could not load vehicles.');
     }
     setLoading(false);
@@ -149,7 +161,7 @@ const InsideFactoryScreen = ({ navigation }) => {
             ) : filteredVehicles.length === 0 ? (
               <View style={styles.emptyState}>
                 <MaterialCommunityIcons
-                  name="factory-off-outline"
+                  name="factory"
                   size={48}
                   color={colors.textMuted}
                   style={styles.emptyIcon}

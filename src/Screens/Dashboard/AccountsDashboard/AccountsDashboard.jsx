@@ -145,7 +145,7 @@ const AccountsDashboard = ({ navigation }) => {
         badge: late ? 'Late' : 'Bill',
         badgeBg: late ? Colors.dangerBg : Colors.warningBg,
         color: late ? Colors.danger : Colors.warning,
-        icon: late ? 'timer-alert-outline' : 'file-document-alert-outline',
+        icon: late ? 'clock-alert-outline' : 'file-document-alert-outline',
         route: 'BillingInvoice',
       };
     });

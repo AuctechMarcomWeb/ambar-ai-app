@@ -124,7 +124,7 @@ const ReturningToFactoryScreen = ({ navigation }) => {
             <View style={styles.divider} />
             <View style={styles.statusRow}>
               <MaterialCommunityIcons
-                name="account-cowhide"
+                name="account-outline"
                 size={18}
                 color={colors.textSecondary}
                 style={styles.statusIcon}

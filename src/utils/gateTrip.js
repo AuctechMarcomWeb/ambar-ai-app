@@ -2,6 +2,7 @@
 import { Alert, PermissionsAndroid, Platform } from 'react-native';
 
 import { uploadPhoto } from '../api/auth';
+import { getGateVisits } from '../api/gateVisits';
 
 // Vehicles that are physically inside the factory (gate-in done, gate-out pending).
 export const GATE_INSIDE_STATUSES = [
@@ -94,7 +95,8 @@ export const buildPhotoFile = uri => {
 
 const capturePhoto = async type => {
   const picker = require('react-native-image-picker');
-  const fn = type === 'camera' ? picker?.launchCamera : picker?.launchImageLibrary;
+  const fn =
+    type === 'camera' ? picker?.launchCamera : picker?.launchImageLibrary;
 
   if (typeof fn !== 'function') {
     Alert.alert('Photo', 'Image picker is not available.');
@@ -144,4 +146,78 @@ export const uploadGatePhoto = async uri => {
     return null;
   }
   return upload.imageUrl;
+};
+
+/* ── Private / guest vehicles (GateVisit, no trip) ───────────── */
+
+// Same row shape as trip rows, so lists + details screens work for both.
+export const privateVisitRow = v => {
+  const exited = v.status === 'EXITED';
+  return {
+    id: `gv-${v.id}`,
+    visit: v,
+    isPrivate: true,
+    tripNumber: v.visitNumber || '-',
+    number: v.vehicleRegNo || '-',
+    type: 'Private',
+    vehicleType: v.vehicleType || '-',
+    driver: v.driverName || '-',
+    mobile: v.driverMobile || '',
+    company: v.businessName || '-',
+    customer: '-',
+    location: v.purpose || 'Private visit',
+    purpose: v.purpose || '',
+    entryTime: formatGateTime(v.entryAt),
+    entryDate: formatGateDate(v.entryAt),
+    exitTime: exited ? formatGateTime(v.exitAt) : '',
+    entryAt: v.entryAt,
+    exitAt: v.exitAt,
+    status: exited ? 'exited' : 'inside',
+  };
+};
+
+const visitRows = res =>
+  res.success && Array.isArray(res.data) ? res.data : [];
+
+/** Private vehicles that entered today (inside or already exited). */
+export const fetchPrivateToday = async () =>
+  visitRows(
+    await getGateVisits({ dateField: 'entryAt', startDate: startOfTodayISO() }),
+  );
+
+/** Private vehicles that exited today. */
+export const fetchPrivateExitedToday = async () =>
+  visitRows(
+    await getGateVisits({
+      status: 'EXITED',
+      dateField: 'exitAt',
+      startDate: startOfTodayISO(),
+    }),
+  );
+
+/** Private vehicles currently inside. */
+export const fetchPrivateInside = async () =>
+  visitRows(await getGateVisits({ status: 'INSIDE' }));
+
+/**
+ * Exit button rule for gate details screens (Today's Entries / Inside Factory).
+ * Private: exit any time while inside. Company trip: only after the bill
+ * (BILL_GENERATED). Already exited → no button.
+ */
+export const gateExitAction = row => {
+  if (!row) return { show: false };
+  const exited = row.isPrivate
+    ? row.visit?.status === 'EXITED'
+    : Boolean(row.trip?.gateOutAt) || row.status === 'exited';
+  if (exited) return { show: false, statusText: 'Exited' };
+  if (row.isPrivate) {
+    return { show: true, canExit: true, label: 'Go to Exit', tab: 'private' };
+  }
+  const ready = row.trip?.status === 'BILL_GENERATED';
+  return {
+    show: true,
+    canExit: ready,
+    label: ready ? 'Go to Exit' : 'Exit after bill is generated',
+    tab: 'company',
+  };
 };

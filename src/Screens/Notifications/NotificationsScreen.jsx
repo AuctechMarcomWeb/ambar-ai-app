@@ -11,13 +11,13 @@ import {
 } from 'react-native';
 
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
 import useWorkflow from '../../hooks/useWorkflow';
-import { fmtTime } from '../../utils/workflow';
+import { fmtTime, homeRouteFor } from '../../utils/workflow';
 import {
   dismissNotification,
   clearNotifications,
@@ -52,6 +52,7 @@ const TABS = [
 ];
 
 const NotificationsScreen = ({ navigation }) => {
+  const homeUser = useSelector(state => state.user?.user || state.user?.profile);
   const dispatch = useDispatch();
   const workflow = useWorkflow();
   const { myNotifications = [], me, meLabel } = workflow || {};
@@ -87,7 +88,7 @@ const NotificationsScreen = ({ navigation }) => {
     if (navigation?.canGoBack?.()) {
       navigation.goBack();
     } else {
-      navigateTo('Dashboard');
+      navigateTo(homeRouteFor(homeUser));
     }
   };
 

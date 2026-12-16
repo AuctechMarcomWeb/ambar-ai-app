@@ -395,7 +395,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
                           }}
                         >
                           <MaterialCommunityIcons
-                            name="hand-check-outline"
+                            name="hand-okay"
                             size={14}
                             color={colors.white}
                           />
@@ -659,7 +659,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
               contentContainerStyle={styles.modalContent}
             >
               <MaterialCommunityIcons
-                name="timer-alert-outline"
+                name="clock-alert-outline"
                 size={42}
                 color={colors.warning}
                 style={styles.modalIcon}

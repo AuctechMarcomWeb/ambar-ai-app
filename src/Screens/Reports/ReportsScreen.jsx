@@ -16,7 +16,8 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
-import { fmtDur } from '../../utils/workflow';
+import { fmtDur, homeRouteFor } from '../../utils/workflow';
+import { useSelector } from 'react-redux';
 import { formatTripTime, formatTripDate, TRIP_STATUS_LABELS } from '../../utils/trip';
 import { getDashboardReport } from '../../api/reports';
 import { navigateTo } from '../../navigation/navigationRef';
@@ -162,7 +163,7 @@ const buildReports = data => {
       id: 'sla',
       title: 'SLA & Escalations',
       description: 'Stages running over time limit',
-      icon: 'timer-alert-outline',
+      icon: 'clock-alert-outline',
       color: colors.danger || '#E53935',
       bg: colors.dangerBg || 'rgba(229,57,53,0.12)',
       metrics: [
@@ -210,6 +211,7 @@ const buildReports = data => {
 };
 
 const ReportsScreen = ({ navigation, route }) => {
+  const homeUser = useSelector(state => state.user?.user || state.user?.profile);
   const [tab, setTab] = useState(route?.params?.tab || 'reports');
   const [range, setRange] = useState('today');
   const [data, setData] = useState(null);
@@ -261,7 +263,7 @@ const ReportsScreen = ({ navigation, route }) => {
     if (navigation?.canGoBack?.()) {
       navigation.goBack();
     } else {
-      navigateTo('Dashboard');
+      navigateTo(homeRouteFor(homeUser));
     }
   };
 

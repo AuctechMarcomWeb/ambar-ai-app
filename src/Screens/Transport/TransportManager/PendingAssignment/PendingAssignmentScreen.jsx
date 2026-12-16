@@ -45,7 +45,7 @@ const PendingAssignmentScreen = ({ navigation }) => {
       meta: `Waiting ${fmtDur(mins)}`,
       badge: late ? 'Late' : 'Assign',
       tone: late ? 'red' : 'gold',
-      icon: late ? 'timer-alert-outline' : 'account-arrow-right-outline',
+      icon: late ? 'clock-alert-outline' : 'account-arrow-right-outline',
       route: 'VehicleAssignment',
     };
   });

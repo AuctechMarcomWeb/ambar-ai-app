@@ -102,7 +102,7 @@ const MENU_ITEMS = [
   {
     key: 'BillingInvoice',
     label: 'Billing & Invoice',
-    icon: 'receipt-outline',
+    icon: 'receipt',
     route: 'BillingInvoice',
     roles: [ROLE.AC, ...ELEVATED_ROLES],
     tint: colors.successBg,

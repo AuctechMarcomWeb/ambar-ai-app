@@ -16,10 +16,10 @@ const ACTIVITY = {
   ARRIVED_AT_FACTORY: ['arrived at factory', 'factory', Colors.info, Colors.infoBg],
   GATE_IN: ['gate-in done', 'login-variant', Colors.success, Colors.successBg],
   TRIP_ASSIGNED: ['assigned to dispatch', 'account-arrow-right-outline', Colors.info, Colors.infoBg],
-  ACKNOWLEDGE_DELAY: ['delay acknowledged', 'hand-check-outline', Colors.warning, Colors.warningBg],
+  ACKNOWLEDGE_DELAY: ['delay acknowledged', 'hand-okay', Colors.warning, Colors.warningBg],
   LOADING_STARTED: ['loading started', 'progress-wrench', Colors.accent, Colors.primaryBg],
-  LOADING_COMPLETE: ['loading complete', 'package-variant-closed-check', Colors.success, Colors.successBg],
-  BILL_GENERATED: ['bill generated', 'file-document-check-outline', Colors.accent, Colors.primaryBg],
+  LOADING_COMPLETE: ['loading complete', 'package-variant', Colors.success, Colors.successBg],
+  BILL_GENERATED: ['bill generated', 'file-check-outline', Colors.accent, Colors.primaryBg],
   GATE_OUT: ['exited factory', 'logout-variant', Colors.accent, Colors.primaryBg],
   IN_TRANSIT: ['in transit', 'truck-fast-outline', Colors.info, Colors.infoBg],
   ARRIVED_AT_CUSTOMER: ['reached customer', 'map-marker-check-outline', Colors.success, Colors.successBg],
@@ -74,7 +74,7 @@ const AdminDashboard = ({ navigation }) => {
   const bars = [
     { key: 'in', label: 'Gate In', count: pad(period.gateIn), heightPct: pct(period.gateIn, max), icon: 'login-variant', colors: Colors.gradients.green },
     { key: 'out', label: 'Gate Out', count: pad(period.gateOut), heightPct: pct(period.gateOut, max), icon: 'logout-variant', colors: Colors.gradients.gold },
-    { key: 'late', label: 'SLA Overdue', count: pad(sla.overdue), heightPct: pct(sla.overdue, max), icon: 'timer-alert-outline', colors: [Colors.danger, '#C62828'] },
+    { key: 'late', label: 'SLA Overdue', count: pad(sla.overdue), heightPct: pct(sla.overdue, max), icon: 'clock-alert-outline', colors: [Colors.danger, '#C62828'] },
   ];
 
   const alerts = error
@@ -86,7 +86,7 @@ const AdminDashboard = ({ navigation }) => {
         badge: item.acknowledged ? 'Acked' : 'SLA',
         badgeBg: item.acknowledged ? Colors.warningBg : Colors.dangerBg,
         color: item.acknowledged ? Colors.warning : Colors.danger,
-        icon: 'timer-alert-outline',
+        icon: 'clock-alert-outline',
         route: STAGE_ROUTE[item.status],
       }));
 

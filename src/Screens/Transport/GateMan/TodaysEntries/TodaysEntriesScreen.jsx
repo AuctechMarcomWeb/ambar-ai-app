@@ -21,7 +21,9 @@ import BackHeader from '../../../../components/BackHeader/BackHeader';
 import { fetchTripsToday } from '../../../../utils/tripDashboard';
 import {
   GATE_TODAY_STATUSES,
+  fetchPrivateToday,
   formatGateDate,
+  privateVisitRow,
   formatGateTime,
   movementLabel,
   tripCompanyName,
@@ -52,8 +54,8 @@ const toEntryRow = trip => {
     statusColor: isExited
       ? colors.textMuted
       : isPending
-        ? colors.warning
-        : colors.success,
+      ? colors.warning
+      : colors.success,
   };
 };
 
@@ -65,8 +67,18 @@ const TodaysEntriesScreen = ({ navigation }) => {
 
   const loadEntries = useCallback(async () => {
     // Vehicles with gate-in today (incl. ones that already left / completed)
-    const rows = await fetchTripsToday(GATE_TODAY_STATUSES, 'gateInAt');
-    setEntries(rows.map(toEntryRow));
+    // + private / guest vehicles that entered today
+    const [rows, visits] = await Promise.all([
+      fetchTripsToday(GATE_TODAY_STATUSES, 'gateInAt'),
+      fetchPrivateToday(),
+    ]);
+    const privateRows = visits.map(v => ({
+      ...privateVisitRow(v),
+      statusColor: v.status === 'EXITED' ? colors.textMuted : colors.success,
+    }));
+    const tripRows = rows.map(toEntryRow);
+    const at = r => new Date(r.isPrivate ? r.entryAt : r.trip?.gateInAt || 0);
+    setEntries([...tripRows, ...privateRows].sort((a, b) => at(b) - at(a)));
     setLoading(false);
     setRefreshing(false);
   }, []);
@@ -150,7 +162,7 @@ const TodaysEntriesScreen = ({ navigation }) => {
             ) : filteredEntries.length === 0 ? (
               <View style={styles.emptyState}>
                 <MaterialCommunityIcons
-                  name="truck-off-outline"
+                  name="truck-remove"
                   size={48}
                   color={colors.textMuted}
                   style={styles.emptyIcon}
@@ -196,8 +208,8 @@ const TodaysEntriesScreen = ({ navigation }) => {
                         {entry.status === 'inside'
                           ? 'Inside'
                           : entry.status === 'pending'
-                            ? 'Pending'
-                            : 'Exited'}
+                          ? 'Pending'
+                          : 'Exited'}
                       </Text>
                     </View>
                   </View>

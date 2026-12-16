@@ -27,7 +27,7 @@ const TABS = [
 // Per tab: statuses, time field, row look, where a tap goes
 const TAB_CONFIG = {
   assigned: { statuses: ['TRIP_ASSIGNED'], time: t => t.assignedAt, label: 'Assigned', icon: 'clipboard-check-outline', tone: 'blue', route: 'VehicleAssignment' },
-  loaded: { statuses: ['LOADING_COMPLETE'], time: t => t.loadingAt, label: 'Loaded', icon: 'package-variant-closed-check', tone: 'green', route: 'VehicleWorkflow' },
+  loaded: { statuses: ['LOADING_COMPLETE'], time: t => t.loadingAt, label: 'Loaded', icon: 'package-variant', tone: 'green', route: 'VehicleWorkflow' },
   road: { statuses: ON_ROAD, time: t => t.gateOutAt, label: 'Exited', icon: 'truck-fast-outline', tone: 'purple', route: 'LiveTrips' },
 };
 

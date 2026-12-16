@@ -324,7 +324,7 @@ const MaterialLoadingScreen = ({ navigation }) => {
                       openAck(v);
                     }}
                   >
-                    <MaterialCommunityIcons name="hand-check-outline" size={15} color={colors.white} />
+                    <MaterialCommunityIcons name="hand-okay" size={15} color={colors.white} />
                     <Text style={styles.ackBtnText}>Acknowledge Delay</Text>
                   </TouchableOpacity>
                 ) : null}
@@ -496,7 +496,7 @@ const MaterialLoadingScreen = ({ navigation }) => {
         title="Acknowledge Delay"
         subtitle={ackFor ? `${ackFor.no} · ${ackFor.cu || 'Loading'}` : ''}
       >
-        <InfoNote icon="timer-alert-outline" tone="blue">
+        <InfoNote icon="clock-alert-outline" tone="blue">
           Loading SLA exceeded. Record a reason so the Transport Manager is updated too.
         </InfoNote>
         <View style={{ height: 10 }} />

@@ -17,33 +17,28 @@ import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 
-const ENTRY_ID = 'EN-20261204-0187';
-
 const EntryConfirmationScreen = ({ navigation, route }) => {
   const vehicle = route?.params?.vehicle || null;
-  const vehicles = route?.params?.vehicles || [];
+  const vehicles = route?.params?.vehicles || (vehicle ? [vehicle] : []);
+  // Trip gate-in → trip number; private entry → vehicle master id (VEH-xxxx)
+  const entryId =
+    route?.params?.entryId ||
+    vehicle?.tripNumber ||
+    vehicle?.vehicleCode ||
+    '-';
   const count = route?.params?.count || vehicles.length;
   const entryTime = route?.params?.entryTime || '--:--';
   const entryDate = route?.params?.entryDate || '--';
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const handleViewDetails = () => {
-    navigation?.navigate?.('VehicleEntryDetails', {
-      vehicle,
-      vehicles,
-      entryId: ENTRY_ID,
-      entryTime,
-      entryDate,
-    });
-  };
-
   const handleCreateNext = () => {
     if (loading) return;
     setLoading(true);
     setTimeout(() => {
       setLoading(false);
-      navigation?.goBack?.();
+      // Back to the gate vehicle list (not the filled Add Private form)
+      navigation?.navigate?.('VehicleEntry');
     }, 900);
   };
 
@@ -101,15 +96,11 @@ const EntryConfirmationScreen = ({ navigation, route }) => {
               />
               <View style={styles.entryTimeTextWrap}>
                 <Text style={styles.entryTimeLabel}>Entry Time</Text>
-                <Text style={styles.entryTimeValue}>
-                  {entryTime}
-                </Text>
+                <Text style={styles.entryTimeValue}>{entryTime}</Text>
               </View>
               <View style={styles.entryTimeTextWrap}>
                 <Text style={styles.entryTimeLabel}>Entry Date</Text>
-                <Text style={styles.entryTimeValue}>
-                  {entryDate}
-                </Text>
+                <Text style={styles.entryTimeValue}>{entryDate}</Text>
               </View>
             </View>
           </View>
@@ -156,7 +147,7 @@ const EntryConfirmationScreen = ({ navigation, route }) => {
               </View>
               <View style={styles.entryIdTextWrap}>
                 <Text style={styles.entryIdLabel}>Entry ID</Text>
-                <Text style={styles.entryIdValue}>{ENTRY_ID}</Text>
+                <Text style={styles.entryIdValue}>{entryId}</Text>
               </View>
               <TouchableOpacity
                 onPress={handleCopyEntryId}
@@ -174,8 +165,6 @@ const EntryConfirmationScreen = ({ navigation, route }) => {
 
           {/* Action Buttons */}
           <View style={styles.buttonsSection}>
-
-
             <TouchableOpacity
               onPress={handleCreateNext}
               disabled={loading}

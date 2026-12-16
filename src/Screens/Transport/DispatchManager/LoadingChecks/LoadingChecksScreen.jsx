@@ -43,7 +43,7 @@ const LoadingChecksScreen = ({ navigation }) => {
       meta: `Waiting ${fmtDur(mins)}`,
       badge: late ? 'Late' : 'Load',
       tone: late ? 'red' : 'gold',
-      icon: late ? 'timer-alert-outline' : 'play-circle-outline',
+      icon: late ? 'clock-alert-outline' : 'play-circle-outline',
       route: 'MaterialLoading',
     };
   });

@@ -16,6 +16,12 @@ import { ROLE, normalizeRole } from '../../utils/workflow';
 import { getPrimaryRole } from '../../config/roles';
 
 const TAB = {
+  DirectorDashboard: {
+    label: 'Home',
+    icon: 'home-variant-outline',
+    activeIcon: 'home-variant',
+    route: 'DirectorDashboard',
+  },
   Dashboard: {
     label: 'Home',
     icon: 'home-variant-outline',
@@ -113,7 +119,7 @@ const ADMIN_TABS = [
 const ROLE_TABS = {
   [ROLE.SUPERADMIN]: ADMIN_TABS,
   [ROLE.ADMIN]: ADMIN_TABS,
-  [ROLE.DIRECTOR]: ADMIN_TABS,
+  [ROLE.DIRECTOR]: ['DirectorDashboard', 'VehicleWorkflow', 'LiveTrips', 'Reports', 'More'],
   [ROLE.HOD]: ADMIN_TABS,
   // Reports only for Admin / Director / HOD (ADMIN_TABS)
   [ROLE.TM]: ['TransportManagerDashboard', 'VehicleWorkflow', 'LiveTrips', 'More'],

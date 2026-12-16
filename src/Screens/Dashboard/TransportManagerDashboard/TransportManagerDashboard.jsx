@@ -141,7 +141,7 @@ const TransportManagerDashboard = ({ navigation }) => {
         badge: late ? 'Late' : 'Assign',
         badgeBg: late ? Colors.dangerBg : Colors.warningBg,
         color: late ? Colors.danger : Colors.warning,
-        icon: late ? 'timer-alert-outline' : 'account-arrow-right-outline',
+        icon: late ? 'clock-alert-outline' : 'account-arrow-right-outline',
         route: 'VehicleAssignment',
       };
     });
@@ -161,7 +161,7 @@ const TransportManagerDashboard = ({ navigation }) => {
       } • ${fmtTime(tripTime(trip.loadingAt || trip.assignedAt || trip.updatedAt))}`,
       icon:
         trip.status === 'LOADING_COMPLETE'
-          ? 'package-variant-closed-check'
+          ? 'package-variant'
           : 'clipboard-check-outline',
       iconColor: [Colors.success, Colors.info, Colors.accent][i],
       iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],

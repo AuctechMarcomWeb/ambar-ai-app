@@ -63,7 +63,7 @@ export const DRIVER_STEPS = [
     key: 'bill',
     title: 'Bill Generated',
     sub: 'Accounts will generate the bill',
-    icon: 'file-document-check-outline',
+    icon: 'file-check-outline',
     owner: 'Accounts',
   },
   {
@@ -106,7 +106,7 @@ export const DRIVER_STEPS = [
     key: 'complete',
     title: 'Reached Factory',
     sub: 'Close the trip after reaching the factory',
-    icon: 'factory-marker',
+    icon: 'factory',
     driverAction: 'ARRIVED_AT_FACTORY_FINAL',
   },
 ];

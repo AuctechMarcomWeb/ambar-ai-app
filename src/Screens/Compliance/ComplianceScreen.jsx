@@ -31,7 +31,7 @@ const COMPLIANCE_DATA = {
       progress: 30,
       status: 'Not Started',
       statusColor: '#DC2626',
-      icon: 'leaf-outline',
+      icon: 'leaf',
     },
     {
       id: 3,
@@ -60,7 +60,7 @@ const COMPLIANCE_DATA = {
       progress: 100,
       status: 'Completed',
       statusColor: '#16A34A',
-      icon: 'home-check-outline',
+      icon: 'home-outline',
     },
   ],
 };

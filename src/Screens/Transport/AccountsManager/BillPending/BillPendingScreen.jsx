@@ -78,7 +78,7 @@ const BillPendingScreen = ({ navigation, route }) => {
       meta: `Loaded ${fmtDur(mins)} ago • tap to make bill`,
       badge: late ? 'Late' : 'Bill',
       tone: late ? 'red' : 'gold',
-      icon: late ? 'timer-alert-outline' : 'file-document-alert-outline',
+      icon: late ? 'clock-alert-outline' : 'file-document-alert-outline',
       route: 'BillingInvoice',
     };
   });

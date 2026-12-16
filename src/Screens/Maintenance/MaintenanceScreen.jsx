@@ -47,7 +47,7 @@ const MAINTENANCE_DATA = {
       maintenanceType: 'Preventive',
       status: 'Scheduled',
       statusColor: '#2563EB',
-      icon: 'construction',
+      icon: 'hammer-wrench',
     },
   ],
   Completed: [
@@ -261,7 +261,7 @@ const MaintenanceScreen = ({ navigation }) => {
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <MaterialCommunityIcons
-                name="wrench-off"
+                name="wrench-outline"
                 size={40}
                 color="#94A3B8"
               />

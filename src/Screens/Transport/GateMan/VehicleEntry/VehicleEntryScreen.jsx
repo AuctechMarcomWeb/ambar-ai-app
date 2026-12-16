@@ -1,4 +1,10 @@
-import React, { useCallback, useState, useMemo } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+} from 'react';
 import {
   View,
   Text,
@@ -21,45 +27,69 @@ import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
-import { getTrips, gateIn } from '../../../../api/trips';
-import { getCompanies, getCustomers } from '../../../../api/masters';
+import { gateIn, gateEntry } from '../../../../api/trips';
+import {
+  getCompanies,
+  getCustomers,
+  getGateDrivers,
+  getGateVehicles,
+} from '../../../../api/masters';
 import {
   MOVEMENT_OPTIONS,
   askForPhoto,
   movementLabel,
-  tripCompanyName,
-  tripCustomerName,
-  tripDriverName,
-  tripVehicleNumber,
-  tripVehicleType,
   uploadGatePhoto,
 } from '../../../../utils/gateTrip';
 
 const CATEGORIES = [
   { key: 'registered', label: 'Registered', icon: 'truck-check-outline' },
-  { key: 'other', label: 'Add Vehicle', icon: 'account-plus-outline' },
+  { key: 'other', label: 'Add Private Vehicle', icon: 'account-plus-outline' },
 ];
 
 const MOVEMENT_CATEGORIES = MOVEMENT_OPTIONS;
 
-const toEntryVehicle = trip => ({
-  id: trip.id,
-  trip,
-  tripNumber: trip.tripNumber || '-',
-  number: tripVehicleNumber(trip),
-  type: tripVehicleType(trip),
-  driver: tripDriverName(trip),
-  company: tripCompanyName(trip),
-  location: tripCustomerName(trip),
-  movementCategory: trip.movementCategory || '',
-  status: 'pending',
-  statusColor: colors.warning,
+// gateState from /trips/gate/vehicles:
+//   ARRIVED   → driver marked arrival, gate-in that trip
+//   AVAILABLE → no open trip, gate creates the trip (direct entry)
+//   ON_TRIP   → already inside / on a trip, entry not allowed
+const GATE_STATE = {
+  ARRIVED: { label: 'Arrived', color: colors.warning, order: 0 },
+  AVAILABLE: { label: 'Available', color: colors.success, order: 1 },
+  ON_TRIP: { label: 'On Trip', color: colors.textMuted, order: 2 },
+};
+
+const toEntryVehicle = v => ({
+  id: v.id,
+  vehicleId: v.id,
+  gateState: v.gateState,
+  trip: v.openTrip,
+  tripNumber: v.openTrip?.tripNumber || '',
+  tripStatus: v.openTrip?.status || '',
+  number: v.registrationNumber || '-',
+  type: v.vehicleType || '-',
+  // Open trip driver first; else the driver assigned in Driver master
+  // (User.assignedVehicle). A busy assigned driver is not pre-selected.
+  driverId:
+    v.openTrip?.driverId ||
+    (v.assignedDriverUser && !v.assignedDriverUser.busyTrip
+      ? v.assignedDriverUser.id
+      : ''),
+  driver:
+    v.openTrip?.driverName ||
+    v.assignedDriverUser?.name ||
+    v.assignedDriver ||
+    '-',
+  driverBusyTrip: v.openTrip ? '' : v.assignedDriverUser?.busyTrip || '',
+  company: v.ownerTransporter || v.ownershipType || '-',
+  location: '-',
+  movementCategory: '',
 });
 
-const VehicleEntryScreen = ({ navigation }) => {
+const VehicleEntryScreen = ({ navigation, route }) => {
   const [vehicles, setVehicles] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -76,6 +106,8 @@ const VehicleEntryScreen = ({ navigation }) => {
   const [modalCustomerId, setModalCustomerId] = useState('');
   const [modalCustomer, setModalCustomer] = useState('');
   const [modalMovementCategory, setModalMovementCategory] = useState('');
+  const [modalDriverId, setModalDriverId] = useState('');
+  const [modalDriver, setModalDriver] = useState('');
   const [photo, setPhoto] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoUploading, setPhotoUploading] = useState(false);
@@ -88,18 +120,28 @@ const VehicleEntryScreen = ({ navigation }) => {
   });
 
   const loadData = useCallback(async () => {
-    const [tripRes, companyRes, customerRes] = await Promise.all([
-      getTrips({ status: 'ARRIVED_AT_FACTORY' }),
+    const [vehicleRes, companyRes, customerRes, driverRes] = await Promise.all([
+      getGateVehicles(),
       getCompanies(),
       getCustomers(),
+      getGateDrivers(),
     ]);
 
-    if (tripRes.success) {
-      setVehicles(
-        (Array.isArray(tripRes.data) ? tripRes.data : []).map(toEntryVehicle),
-      );
+    if (vehicleRes.success) {
+      const list = (Array.isArray(vehicleRes.data) ? vehicleRes.data : [])
+        .map(toEntryVehicle)
+        .sort(
+          (a, b) =>
+            (GATE_STATE[a.gateState]?.order ?? 9) -
+              (GATE_STATE[b.gateState]?.order ?? 9) ||
+            a.number.localeCompare(b.number),
+        );
+      setVehicles(list);
     } else {
-      Alert.alert('Error', tripRes.message || 'Could not load vehicles.');
+      Alert.alert('Error', vehicleRes.message || 'Could not load vehicles.');
+    }
+    if (driverRes.success) {
+      setDrivers(Array.isArray(driverRes.data) ? driverRes.data : []);
     }
     if (companyRes.success) {
       setCompanies(Array.isArray(companyRes.data) ? companyRes.data : []);
@@ -160,6 +202,16 @@ const VehicleEntryScreen = ({ navigation }) => {
       }));
     }
 
+    if (pickerModal.field === 'driver') {
+      return drivers
+        .filter(d => !d.busyTrip)
+        .map(d => ({
+          id: d.id,
+          label: d.name,
+          sublabel: d.phone ? `Mobile ${d.phone}` : 'Driver',
+        }));
+    }
+
     if (pickerModal.field === 'movementCategory') {
       return MOVEMENT_CATEGORIES.map(m => ({
         id: m.value,
@@ -169,7 +221,7 @@ const VehicleEntryScreen = ({ navigation }) => {
     }
 
     return [];
-  }, [pickerModal.field, companies, customers]);
+  }, [pickerModal.field, companies, customers, drivers]);
 
   const handleTabPress = key => {
     if (key === 'other') {
@@ -179,19 +231,65 @@ const VehicleEntryScreen = ({ navigation }) => {
     setActiveTab('registered');
   };
 
-  const handleVehiclePress = vehicle => {
+  // override = driver picked on the Add Vehicle screen (direct entry only)
+  const handleVehiclePress = (vehicle, override = null) => {
+    if (vehicle.gateState === 'ON_TRIP') {
+      Alert.alert(
+        'Vehicle On Trip',
+        `${vehicle.number} already has an open trip ${
+          vehicle.tripNumber
+        } (${String(vehicle.tripStatus).replace(
+          /_/g,
+          ' ',
+        )}). Gate entry is not allowed.`,
+      );
+      return;
+    }
     setSelectedVehicle(vehicle);
     setModalVehicle(vehicle);
-    setModalCompanyId(vehicle.trip?.company?.id || '');
-    setModalCompany(vehicle.company === '-' ? '' : vehicle.company);
-    setModalCustomerId(vehicle.trip?.customer?.id || '');
-    setModalCustomer(vehicle.location === '-' ? '' : vehicle.location);
-    setModalMovementCategory(vehicle.movementCategory || '');
+    setModalCompanyId('');
+    setModalCompany('');
+    setModalCustomerId('');
+    setModalCustomer('');
+    setModalMovementCategory('');
+    const useOverride = override?.driverId && vehicle.gateState === 'AVAILABLE';
+    setModalDriverId(useOverride ? override.driverId : vehicle.driverId || '');
+    setModalDriver(
+      useOverride
+        ? override.driverName
+        : vehicle.driverId
+        ? vehicle.driver
+        : '',
+    );
+    if (!useOverride && vehicle.driverBusyTrip) {
+      Alert.alert(
+        'Assigned Driver Busy',
+        `${vehicle.driver} is on trip ${vehicle.driverBusyTrip}. Select another driver.`,
+      );
+    }
     setPhoto('');
     setPhotoUrl('');
     setPhotoUploading(false);
     setModalVisible(true);
   };
+
+  // Back from Add Vehicle → open the gate-in modal for that vehicle
+  const handledOpenRef = useRef(null);
+  const openReq = route?.params;
+  useEffect(() => {
+    if (!openReq?.openVehicleId || handledOpenRef.current === openReq.at) {
+      return;
+    }
+    const v = vehicles.find(x => x.id === openReq.openVehicleId);
+    if (!v) return; // list still reloading
+    handledOpenRef.current = openReq.at;
+    setActiveTab('registered');
+    handleVehiclePress(v, {
+      driverId: openReq.driverId,
+      driverName: openReq.driverName,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vehicles, openReq?.at]);
 
   const handleCloseModal = () => {
     if (submitting) return;
@@ -202,6 +300,8 @@ const VehicleEntryScreen = ({ navigation }) => {
     setModalCustomerId('');
     setModalCustomer('');
     setModalMovementCategory('');
+    setModalDriverId('');
+    setModalDriver('');
     setPhoto('');
     setPhotoUrl('');
     setPhotoUploading(false);
@@ -231,6 +331,9 @@ const VehicleEntryScreen = ({ navigation }) => {
     } else if (pickerModal.field === 'customer') {
       setModalCustomerId(option.id);
       setModalCustomer(option.label);
+    } else if (pickerModal.field === 'driver') {
+      setModalDriverId(option.id);
+      setModalDriver(option.label);
     } else if (pickerModal.field === 'movementCategory') {
       setModalMovementCategory(option.id);
     }
@@ -261,7 +364,12 @@ const VehicleEntryScreen = ({ navigation }) => {
   const handleConfirmEntry = async () => {
     const targetVehicle = modalVehicle || selectedVehicle;
     if (!targetVehicle || submitting) return;
+    const isArrived = targetVehicle.gateState === 'ARRIVED';
 
+    if (!isArrived && !modalDriverId) {
+      Alert.alert('Driver Required', 'Please select the driver first.');
+      return;
+    }
     if (!modalCompanyId) {
       Alert.alert('Company Required', 'Please select a company first.');
       return;
@@ -291,13 +399,19 @@ const VehicleEntryScreen = ({ navigation }) => {
         return;
       }
 
-      const result = await gateIn({
-        tripId: targetVehicle.id,
+      const common = {
         companyId: modalCompanyId,
         customerId: modalCustomerId,
         movementCategory: modalMovementCategory,
         gateInPhoto,
-      });
+      };
+      const result = isArrived
+        ? await gateIn({ ...common, tripId: targetVehicle.trip.id })
+        : await gateEntry({
+            ...common,
+            vehicleId: targetVehicle.vehicleId,
+            driverId: modalDriverId,
+          });
 
       if (!result.success) {
         Alert.alert('Gate-In Failed', result.message || 'Please try again.');
@@ -306,6 +420,8 @@ const VehicleEntryScreen = ({ navigation }) => {
 
       const updatedVehicle = {
         ...targetVehicle,
+        tripNumber: result.data?.tripNumber || targetVehicle.tripNumber,
+        driver: modalDriver || targetVehicle.driver,
         company: modalCompany,
         customer: modalCustomer,
         location: modalCustomer,
@@ -459,15 +575,16 @@ const VehicleEntryScreen = ({ navigation }) => {
             ) : filteredVehicles.length === 0 ? (
               <View style={styles.emptyState}>
                 <MaterialCommunityIcons
-                  name="truck-off-outline"
+                  name="truck-remove"
                   size={48}
                   color={colors.textMuted}
                   style={styles.emptyIcon}
                 />
                 <Text style={styles.emptyTitle}>No vehicles found</Text>
                 <Text style={styles.emptySubtitle}>
-                  Try searching with a different vehicle number, driver or
-                  company.
+                  {vehicles.length === 0
+                    ? 'No registered vehicle yet. Use Add Private Vehicle to add one.'
+                    : 'Try a different vehicle number, driver or trip number.'}
                 </Text>
               </View>
             ) : (
@@ -484,7 +601,9 @@ const VehicleEntryScreen = ({ navigation }) => {
                   <View style={styles.vehicleLeft}>
                     <Text style={styles.vehicleNumber}>{vehicle.number}</Text>
                     <Text style={styles.vehicleType}>
-                      {vehicle.tripNumber} • {vehicle.type}
+                      {vehicle.tripNumber
+                        ? `${vehicle.tripNumber} • ${vehicle.type}`
+                        : vehicle.type}
                     </Text>
                     <Text style={styles.vehicleDriver}>
                       Driver: {vehicle.driver}
@@ -495,11 +614,15 @@ const VehicleEntryScreen = ({ navigation }) => {
                     <View
                       style={[
                         styles.statusBadge,
-                        { backgroundColor: vehicle.statusColor },
+                        {
+                          backgroundColor:
+                            GATE_STATE[vehicle.gateState]?.color ||
+                            colors.textMuted,
+                        },
                       ]}
                     >
                       <Text style={styles.statusText}>
-                        {vehicle.status === 'inside' ? 'Inside' : 'Pending'}
+                        {GATE_STATE[vehicle.gateState]?.label || '-'}
                       </Text>
                     </View>
                     <MaterialCommunityIcons
@@ -552,6 +675,38 @@ const VehicleEntryScreen = ({ navigation }) => {
               <Text style={styles.modalSubtitle}>{modalVehicle?.number}</Text>
 
               <View style={styles.modalForm}>
+                {/* Driver (only for direct entry; arrived trips already have one) */}
+                {modalVehicle?.gateState === 'AVAILABLE' ? (
+                  <>
+                    <Text style={styles.fieldLabel}>Driver</Text>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() => openPicker('driver', 'Select Driver')}
+                      style={styles.dropdownRow}
+                    >
+                      <MaterialCommunityIcons
+                        name="account"
+                        size={18}
+                        color={modalDriver ? colors.primary : colors.textMuted}
+                      />
+                      <Text
+                        style={[
+                          styles.dropdownText,
+                          !modalDriver && styles.dropdownPlaceholder,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {modalDriver || 'Select Driver'}
+                      </Text>
+                      <MaterialCommunityIcons
+                        name="chevron-down"
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+
                 {/* Company Dropdown */}
                 <Text style={styles.fieldLabel}>Company</Text>
                 <TouchableOpacity
@@ -647,6 +802,7 @@ const VehicleEntryScreen = ({ navigation }) => {
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={handlePickPhoto}
+                  disabled={photoUploading || submitting}
                   style={styles.photoRow}
                 >
                   {photo ? (
@@ -670,14 +826,14 @@ const VehicleEntryScreen = ({ navigation }) => {
                         ? photoUploading
                           ? 'Uploading photo...'
                           : photoUrl
-                            ? 'Photo uploaded ✓'
-                            : 'Photo selected'
+                          ? 'Photo uploaded ✓'
+                          : 'Photo selected'
                         : 'Capture / upload gate photo'}
                     </Text>
                     <Text style={styles.photoHint} numberOfLines={1}>
                       {photoUrl
                         ? photoUrl
-                        : 'Camera ya gallery se photo chunein'}
+                        : 'Take a photo or choose from gallery'}
                     </Text>
                   </View>
                   {photoUploading ? (
@@ -701,7 +857,7 @@ const VehicleEntryScreen = ({ navigation }) => {
                 />
                 <Text style={styles.modalDetailLabel}>Driver:</Text>
                 <Text style={styles.modalDetailValue}>
-                  {modalVehicle?.driver}
+                  {modalDriver || modalVehicle?.driver || '-'}
                 </Text>
               </View>
 
@@ -714,7 +870,7 @@ const VehicleEntryScreen = ({ navigation }) => {
                 />
                 <Text style={styles.modalDetailLabel}>Trip No:</Text>
                 <Text style={styles.modalDetailValue}>
-                  {modalVehicle?.tripNumber}
+                  {modalVehicle?.tripNumber || 'New trip on confirm'}
                 </Text>
               </View>
 
@@ -734,8 +890,11 @@ const VehicleEntryScreen = ({ navigation }) => {
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={handleConfirmEntry}
-                disabled={submitting}
-                style={[styles.modalConfirmBtn, submitting && { opacity: 0.7 }]}
+                disabled={submitting || photoUploading}
+                style={[
+                  styles.modalConfirmBtn,
+                  (submitting || photoUploading) && styles.modalConfirmDisabled,
+                ]}
               >
                 <LinearGradient
                   colors={colors.gradients.green}
@@ -744,7 +903,7 @@ const VehicleEntryScreen = ({ navigation }) => {
                   style={styles.modalConfirmGradient}
                 >
                   <View style={styles.modalConfirmContent}>
-                    {submitting ? (
+                    {submitting || photoUploading ? (
                       <ActivityIndicator
                         size="small"
                         color={colors.textInverse}
@@ -757,7 +916,11 @@ const VehicleEntryScreen = ({ navigation }) => {
                       />
                     )}
                     <Text style={styles.modalConfirmText}>
-                      {submitting ? 'Saving...' : 'Confirm Entry'}
+                      {submitting
+                        ? 'Saving...'
+                        : photoUploading
+                        ? 'Uploading photo...'
+                        : 'Confirm Entry'}
                     </Text>
                   </View>
                 </LinearGradient>
@@ -790,24 +953,38 @@ const VehicleEntryScreen = ({ navigation }) => {
               </TouchableOpacity>
             </View>
 
-            {pickerOptions.map(option => (
-              <TouchableOpacity
-                key={option.id}
-                activeOpacity={0.8}
-                onPress={() => handleSelectPickerOption(option)}
-                style={styles.pickerOptionRow}
-              >
-                <View style={styles.pickerOptionTextWrap}>
-                  <Text style={styles.pickerOptionTitle}>{option.label}</Text>
-                  <Text style={styles.pickerOptionSub}>{option.sublabel}</Text>
-                </View>
-                <MaterialCommunityIcons
-                  name="chevron-right"
-                  size={19}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-            ))}
+            <ScrollView
+              style={styles.pickerList}
+              keyboardShouldPersistTaps="handled"
+            >
+              {pickerOptions.length === 0 ? (
+                <Text style={styles.pickerOptionSub}>
+                  {pickerModal.field === 'driver'
+                    ? 'No free driver. All active drivers are on a trip.'
+                    : 'No options found.'}
+                </Text>
+              ) : null}
+              {pickerOptions.map(option => (
+                <TouchableOpacity
+                  key={option.id}
+                  activeOpacity={0.8}
+                  onPress={() => handleSelectPickerOption(option)}
+                  style={styles.pickerOptionRow}
+                >
+                  <View style={styles.pickerOptionTextWrap}>
+                    <Text style={styles.pickerOptionTitle}>{option.label}</Text>
+                    <Text style={styles.pickerOptionSub}>
+                      {option.sublabel}
+                    </Text>
+                  </View>
+                  <MaterialCommunityIcons
+                    name="chevron-right"
+                    size={19}
+                    color={colors.textMuted}
+                  />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1127,6 +1304,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textPrimary,
   },
+  modalConfirmDisabled: {
+    opacity: 0.55,
+  },
   modalConfirmBtn: {
     width: '100%',
     borderRadius: 12,
@@ -1160,10 +1340,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
+  pickerList: {
+    maxHeight: 360,
+  },
   pickerCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
+    maxHeight: '80%',
     borderWidth: 1,
     borderColor: colors.neutral.border,
   },

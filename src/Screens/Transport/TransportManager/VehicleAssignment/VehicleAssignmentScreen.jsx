@@ -534,7 +534,7 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
                     }}
                   >
                     <MaterialCommunityIcons
-                      name="hand-check-outline"
+                      name="hand-okay"
                       size={15}
                       color={colors.white}
                     />
@@ -686,7 +686,7 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
         title="Acknowledge Delay"
         subtitle={ackFor ? `${ackFor.no} · Gate ${fmtTime(ackFor.ts)}` : ''}
       >
-        <InfoNote icon="timer-alert-outline" tone="blue">
+        <InfoNote icon="clock-alert-outline" tone="blue">
           The assignment SLA was crossed. Record a reason so both roles can see
           the update.
         </InfoNote>

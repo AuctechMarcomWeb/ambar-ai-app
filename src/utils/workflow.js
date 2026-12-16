@@ -8,6 +8,7 @@ import {
   ROLE as ENUM_ROLE,
   ROLE_LABELS,
   normalizeRole as normalizeEnumRole,
+  getPrimaryRole,
 } from '../config/roles';
 
 // ---------- Roles ----------
@@ -44,7 +45,7 @@ export const isElevated = role => ELEVATED_ROLES.includes(normalizeRole(role));
 export const HOME_ROUTE = {
   [ROLE.SUPERADMIN]: 'Dashboard',
   [ROLE.ADMIN]: 'Dashboard',
-  [ROLE.DIRECTOR]: 'Dashboard',
+  [ROLE.DIRECTOR]: 'DirectorDashboard',
   [ROLE.HOD]: 'Dashboard',
   [ROLE.TRANSPORT_MANAGER]: 'TransportManagerDashboard',
   [ROLE.DISPATCH]: 'DispatchManagerDashboard',
@@ -80,8 +81,8 @@ export const FLOWS = {
     ],
     icons: [
       'account-arrow-right-outline',
-      'package-variant-closed-check',
-      'file-document-check-outline',
+      'package-variant',
+      'file-check-outline',
       'logout-variant',
     ],
     sla: [30, 180, 30, 30],
@@ -98,7 +99,7 @@ export const FLOWS = {
     actions: ['Assign Unloading Mgr', 'Unloading complete', 'Final gate exit'],
     icons: [
       'account-arrow-right-outline',
-      'package-variant-remove',
+      'package-variant-closed',
       'logout-variant',
     ],
     sla: [30, 180, 30],
@@ -154,7 +155,7 @@ export const DRIVER_ACTIONS = {
   4: {
     hi: 'माल उतर गया – कंपनी के लिए निकल रहा हूँ',
     en: 'Unloaded – leaving for company',
-    icon: 'package-variant-remove',
+    icon: 'package-variant-closed',
   },
   5: {
     hi: 'कंपनी पहुँच गया',
@@ -205,3 +206,7 @@ export const toast = msg => {
 
 // ---------- Seed (demo) data ----------
 export const ago = min => Date.now() - min * 60000;
+
+// Home dashboard route for a user object (or role string). Used by "back" fallbacks.
+export const homeRouteFor = userOrRole =>
+  HOME_ROUTE[normalizeRole(getPrimaryRole(userOrRole))] || 'Dashboard';

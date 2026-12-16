@@ -281,7 +281,7 @@ const MaintenanceDetails = ({ navigation, route }) => {
                   style={styles.buttonGradient}
                 >
                   <MaterialCommunityIcons
-                    name="calendar-plus-outline"
+                    name="calendar-plus"
                     size={20}
                     color="#FFFFFF"
                   />

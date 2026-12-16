@@ -54,7 +54,7 @@ const RecentlyLoadedScreen = ({ navigation }) => {
       meta: `${isBilled ? 'Bill cleared' : 'Loaded'} • ${fmtTime(tripTime(time || trip.updatedAt))}`,
       badge: isBilled ? 'Billed' : 'At Accounts',
       tone: isBilled ? 'green' : 'gold',
-      icon: 'package-variant-closed-check',
+      icon: 'package-variant',
       route: 'MaterialLoading',
     };
   });

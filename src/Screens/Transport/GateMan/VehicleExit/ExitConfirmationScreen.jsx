@@ -17,11 +17,11 @@ import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 
-const EXIT_ID = 'EX-20261204-0187';
-
 const ExitConfirmationScreen = ({ navigation, route }) => {
   const vehicle = route?.params?.vehicle || null;
-  const vehicles = route?.params?.vehicles || [];
+  const vehicles = route?.params?.vehicles || (vehicle ? [vehicle] : []);
+  // Trip number (company) or entry number GV-xxxx (private)
+  const exitId = vehicle?.tripNumber || '-';
   const count = route?.params?.count || vehicles.length;
   const exitTime = route?.params?.exitTime || '--:--';
   const exitDate = route?.params?.exitDate || '--';
@@ -32,7 +32,7 @@ const ExitConfirmationScreen = ({ navigation, route }) => {
     navigation?.navigate?.('VehicleExitDetails', {
       vehicle,
       vehicles,
-      exitId: EXIT_ID,
+      exitId: exitId,
       exitTime,
       exitDate,
     });
@@ -155,7 +155,7 @@ const ExitConfirmationScreen = ({ navigation, route }) => {
               </View>
               <View style={styles.exitIdTextWrap}>
                 <Text style={styles.exitIdLabel}>Exit ID</Text>
-                <Text style={styles.exitIdValue}>{EXIT_ID}</Text>
+                <Text style={styles.exitIdValue}>{exitId}</Text>
               </View>
               <TouchableOpacity
                 onPress={handleCopyExitId}

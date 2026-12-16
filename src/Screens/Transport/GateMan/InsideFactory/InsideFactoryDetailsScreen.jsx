@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -14,18 +14,21 @@ import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
+import { gateExitAction } from '../../../../utils/gateTrip';
 
 const InsideFactoryDetailsScreen = ({ navigation, route }) => {
   const vehicle = route?.params?.vehicle || null;
-  const [loading, setLoading] = useState(false);
+  const exitAction = gateExitAction(vehicle);
 
+  // Real exit happens on Vehicle Exit (confirm modal + API); open it on the
+  // right tab with this vehicle searched.
   const handleExitVehicle = () => {
-    if (loading) return;
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      navigation?.goBack?.();
-    }, 1000);
+    if (!exitAction.canExit) return;
+    navigation?.navigate?.('VehicleExit', {
+      tab: exitAction.tab,
+      search: vehicle?.number || '',
+      at: Date.now(),
+    });
   };
 
   return (
@@ -178,35 +181,35 @@ const InsideFactoryDetailsScreen = ({ navigation, route }) => {
           </View>
 
           {/* Action Button */}
-          <View style={styles.actionSection}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleExitVehicle}
-              disabled={loading}
-              style={[
-                styles.exitBtn,
-                loading && { opacity: colors.opacity?.medium || 0.6 },
-              ]}
-            >
-              <LinearGradient
-                colors={[colors.danger, colors.dangerDark || colors.danger]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.exitGradient}
+          {exitAction.show ? (
+            <View style={styles.actionSection}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleExitVehicle}
+                disabled={!exitAction.canExit}
+                style={[
+                  styles.exitBtn,
+                  !exitAction.canExit && styles.exitBtnDisabled,
+                ]}
               >
-                <View style={styles.btnContent}>
-                  <MaterialCommunityIcons
-                    name="logout-variant"
-                    size={20}
-                    color={colors.textInverse}
-                  />
-                  <Text style={styles.btnText}>
-                    {loading ? 'Processing...' : 'Mark as Exited'}
-                  </Text>
-                </View>
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
+                <LinearGradient
+                  colors={[colors.danger, colors.dangerDark || colors.danger]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.exitGradient}
+                >
+                  <View style={styles.btnContent}>
+                    <MaterialCommunityIcons
+                      name="logout-variant"
+                      size={20}
+                      color={colors.textInverse}
+                    />
+                    <Text style={styles.btnText}>{exitAction.label}</Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </ScrollView>
       </View>
     </AppLayout>
@@ -214,6 +217,9 @@ const InsideFactoryDetailsScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
+  exitBtnDisabled: {
+    opacity: 0.5,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

@@ -102,7 +102,7 @@ const DispatchManagerDashboard = ({ navigation }) => {
       label: 'Loaded',
       count: pad(data.loaded.length),
       heightPct: pct(data.loaded.length, max),
-      icon: 'package-variant-closed-check',
+      icon: 'package-variant',
       colors: Colors.gradients.green,
       route: 'MaterialLoading',
     },
@@ -134,7 +134,7 @@ const DispatchManagerDashboard = ({ navigation }) => {
         badge: late ? 'Late' : 'Start',
         badgeBg: late ? Colors.dangerBg : Colors.warningBg,
         color: late ? Colors.danger : Colors.warning,
-        icon: late ? 'timer-alert-outline' : 'play-circle-outline',
+        icon: late ? 'clock-alert-outline' : 'play-circle-outline',
         route: 'MaterialLoading',
       };
     });
@@ -148,7 +148,7 @@ const DispatchManagerDashboard = ({ navigation }) => {
       meta: `${
         trip.status === 'BILL_GENERATED' ? 'Bill cleared' : 'At Accounts'
       } • ${fmtTime(tripTime(trip.billGeneratedAt || trip.loadingAt || trip.updatedAt))}`,
-      icon: 'package-variant-closed-check',
+      icon: 'package-variant',
       iconColor: [Colors.success, Colors.info, Colors.accent][i],
       iconBg: [Colors.successBg, Colors.infoBg, Colors.primaryBg][i],
       route: 'MaterialLoading',

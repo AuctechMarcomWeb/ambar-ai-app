@@ -125,6 +125,15 @@ const ReportDetails = ({ navigation, route }) => {
                   </View>
                 ))}
               </View>
+              {/* All zero → tell the user why, instead of a blank-looking report */}
+              {metrics.every(m => Number(m.value) === 0) && (
+                <View style={styles.emptyPeriodBox}>
+                  <Icon name="calendar-search" size={16} color={colors.info || '#2563EB'} />
+                  <Text style={styles.highlightText}>
+                    No activity in the selected period ({report.dateRange || 'Today'}). Go back and choose 7 Days or 30 Days to see earlier trips.
+                  </Text>
+                </View>
+              )}
               {!!report.highlight && (
                 <View style={styles.highlightBox}>
                   <Icon
@@ -152,7 +161,7 @@ const ReportDetails = ({ navigation, route }) => {
                       key={`${row.label}-${index}`}
                       style={[
                         styles.dataRow,
-                        index !== section.rows.length - 1 && styles.rowDivider,
+                        index !== section.rows.length - 1 && styles.dataRowDivider,
                       ]}
                     >
                       <Text style={styles.dataLabel} numberOfLines={2}>
@@ -316,6 +325,12 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
 
+  // Line under each data row (the old rowDivider has height: 1 and squashed the rows)
+  dataRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral?.border || '#E2E8F0',
+  },
+
   rowDivider: {
     height: 1,
     backgroundColor: colors.neutral?.border || '#E2E8F0',
@@ -353,6 +368,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     backgroundColor: colors.warningBg || 'rgba(245,158,11,0.14)',
+    borderRadius: 9,
+    padding: 11,
+    marginTop: 12,
+    gap: 8,
+  },
+
+  emptyPeriodBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: colors.infoBg || 'rgba(37,99,235,0.12)',
     borderRadius: 9,
     padding: 11,
     marginTop: 12,

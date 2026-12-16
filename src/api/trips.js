@@ -98,6 +98,13 @@ export const getMyActiveTrip = () => get('/my-active-trip');
 export const gateIn = payload => post('/gate-in', payload);
 
 /**
+ * Direct gate-in of a registered vehicle (creates the trip).
+ * @param {{ vehicleId: string, driverId: string, companyId: string,
+ *   customerId: string, movementCategory: string, gateInPhoto: string, note?: string }} payload
+ */
+export const gateEntry = payload => post('/gate-entry', payload);
+
+/**
  * @param {{ tripId: string, note?: string }} payload
  */
 export const gateOut = payload => post('/gate-out', payload);
@@ -225,6 +232,7 @@ export default {
   addTripExpense,
   getMyActiveTrip,
   gateIn,
+  gateEntry,
   gateOut,
   acknowledgeTripDelay,
   assignTripToDispatch,

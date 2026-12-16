@@ -21,6 +21,7 @@ import AppLayout from '../../components/AppLayout/AppLayout';
 import { logout } from '../../redux/slice/userSlice';
 import { clearCachedToken } from '../../api/apiConfig';
 import { ROLE_LABELS, getPrimaryRole } from '../../config/roles';
+import { homeRouteFor } from '../../utils/workflow';
 import { navigateTo } from '../../navigation/navigationRef';
 import { getUserAvatarUri } from '../../utils/avatar';
 
@@ -88,7 +89,7 @@ const ProfileScreen = ({ route }) => {
     if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
-      navigation.navigate('Dashboard');
+      navigation.navigate(homeRouteFor(storedUser));
     }
   };
 

@@ -8,6 +8,12 @@ const customerApi = createAxiosInstance('customers');
 const userApi = createAxiosInstance('users');
 // Backend: ambar-ai-backend/routes/unit.routes.js → /api/v1/units
 const unitApi = createAxiosInstance('units');
+// Backend: routes/vehicle.routes.js → /api/v1/vehicles
+const vehicleApi = createAxiosInstance('vehicles');
+// Backend: routes/driver.routes.js → /api/v1/drivers
+const driverApi = createAxiosInstance('drivers');
+// Backend: routes/location.routes.js → /api/v1/locations
+const locationApi = createAxiosInstance('locations');
 
 const normalizeResponse = response => {
   const body = response?.data || {};
@@ -74,4 +80,30 @@ export const getUnits = async () => {
   return res;
 };
 
-export default { getCompanies, getCustomers, getDispatchManagers, getUnits };
+/**
+ * Gate entry: registered vehicles with gateState ARRIVED | ON_TRIP | AVAILABLE.
+ */
+export const getGateVehicles = () => get(vehicleApi, '/gate');
+
+/**
+ * Gate entry: active drivers (busyTrip set when already on a trip).
+ */
+export const getGateDrivers = () => get(driverApi, '/gate');
+
+/**
+ * Locations master (ACTIVE). Admin + Gate.
+ */
+export const getLocations = (params = {}) =>
+  get(locationApi, '/', {
+    params: { isPagination: 'false', status: 'ACTIVE', ...params },
+  });
+
+export default {
+  getCompanies,
+  getCustomers,
+  getDispatchManagers,
+  getUnits,
+  getGateVehicles,
+  getGateDrivers,
+  getLocations,
+};

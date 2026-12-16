@@ -31,7 +31,8 @@ import {
   turnaround,
 } from '../../utils/workflow';
 
-const { width } = Dimensions.get('window');
+const { width, height: SCREEN_H } = Dimensions.get('window');
+const SHEET_MAX_H = Math.round(SCREEN_H * 0.88);
 
 // ---------- tones ----------
 export const TONES = {
@@ -169,7 +170,7 @@ export const SlaBar = ({ elapsed, limit }) => {
   return (
     <View>
       <View style={styles.slaRow}>
-        <MaterialCommunityIcons name={late ? 'timer-alert-outline' : 'timer-outline'} size={13} color={color} />
+        <MaterialCommunityIcons name={late ? 'clock-alert-outline' : 'timer-outline'} size={13} color={color} />
         <Text style={[styles.slaText, { color }]}>
           {late ? 'OVERDUE · ' : warn ? 'Due soon · ' : ''}
           {fmtDur(elapsed)} / {fmtDur(limit)}
@@ -399,9 +400,11 @@ export const Sheet = ({ visible, onClose, title, subtitle, children }) => (
           </TouchableOpacity>
         </View>
         <ScrollView
-          style={{ flexShrink: 1 }}
+          style={styles.sheetScroll}
+          contentContainerStyle={styles.sheetScrollContent}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
         >
           {children}
           <View style={{ height: 18 }} />
@@ -538,7 +541,10 @@ const styles = StyleSheet.create({
   tlTime: { fontSize: 11, color: Colors.textMuted, marginTop: 1 },
 
   sheetBg: { flex: 1, backgroundColor: 'rgba(7,20,71,0.55)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: Colors.cardColor, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 8, maxHeight: '88%' },
+  sheet: { backgroundColor: Colors.cardColor, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 8, maxHeight: SHEET_MAX_H },
+  // Fixed pixel limit so the body scrolls on Android too (header ≈ 70px)
+  sheetScroll: { maxHeight: SHEET_MAX_H - 70, flexGrow: 0 },
+  sheetScrollContent: { paddingBottom: 8 },
   sheetHandle: { alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: Colors.neutral.border, marginBottom: 8 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   sheetTitle: { fontSize: 17, fontWeight: '800', color: Colors.TitleColor },

@@ -27,7 +27,7 @@ const FEATURES = [
     text: 'Billing and invoice by Accounts',
   },
   { icon: 'map-marker-path', text: 'Live trip tracking and driver updates' },
-  { icon: 'timer-alert-outline', text: 'SLA alerts and delay reasons' },
+  { icon: 'clock-alert-outline', text: 'SLA alerts and delay reasons' },
   { icon: 'chart-box-outline', text: 'Reports for Admin and Director' },
 ];
 

@@ -21,6 +21,9 @@ import { getTrips, getTripsByStatus } from '../../../api/trips';
 import {
   GATE_INSIDE_STATUSES,
   GATE_TODAY_STATUSES,
+  fetchPrivateExitedToday,
+  fetchPrivateInside,
+  fetchPrivateToday,
   formatGateTime,
   tripVehicleNumber,
   tripCustomerName,
@@ -37,7 +40,7 @@ const GATE_TILES = [
   {
     id: 'entry',
     title: 'Vehicle Entry',
-    subtitle: '(Scan / Search)',
+    subtitle: '(Registered Vehicles)',
     icon: 'login-variant',
     gradient: Colors.gradients.green,
     route: 'VehicleEntry',
@@ -89,50 +92,6 @@ const GATE_ACTIVITY_BARS = [
   },
 ];
 
-const GATE_QUICK_ACTIONS = [
-  {
-    key: 'scan-qr',
-    label: 'Scan Pass\n/ QR',
-    icon: 'qrcode-scan',
-    bg: Colors.primaryBg,
-    color: Colors.accent,
-    route: 'VehicleEntry',
-    params: { mode: 'qr' },
-  },
-  {
-    key: 'vehicle-search',
-    label: 'Search\nVehicle',
-    icon: 'magnify',
-    bg: Colors.infoBg,
-    color: Colors.info,
-    route: 'TodaysEntries',
-  },
-  {
-    key: 'gate-pass',
-    label: 'Gate\nPasses',
-    icon: 'card-account-details-outline',
-    bg: Colors.successBg,
-    color: Colors.success,
-    route: 'TodaysEntries',
-  },
-  {
-    key: 'inside-list',
-    label: 'Inside\nVehicles',
-    icon: 'truck-check-outline',
-    bg: Colors.warningBg,
-    color: Colors.warning,
-    route: 'InsideFactory',
-  },
-  {
-    key: 'gate-log',
-    label: 'Gate\nLogbook',
-    icon: 'clipboard-text-clock-outline',
-    bg: Colors.primaryLight,
-    color: Colors.primary2,
-    route: 'TodaysEntries',
-  },
-];
-
 const GateDashboard = ({ navigation }) => {
   const user = useSelector(
     state => state.user?.user || state.user?.profile || {},
@@ -143,6 +102,9 @@ const GateDashboard = ({ navigation }) => {
     inside: [],
     exitPending: [],
     gateOut: [],
+    privateToday: [],
+    privateInside: [],
+    privateOut: [],
   });
 
   const [refreshing, setRefreshing] = useState(false);
@@ -158,12 +120,25 @@ const GateDashboard = ({ navigation }) => {
   const loadCounts = useCallback(async () => {
     const noPaging = { isPagination: 'false' };
     // today = gate-in today, gateOut = gate-out today (even if the trip moved on)
-    const [arrivedRes, today, insideRes, exitRes, gateOut] = await Promise.all([
+    // private* = guest vehicles (GateVisit), counted with company trips
+    const [
+      arrivedRes,
+      today,
+      insideRes,
+      exitRes,
+      gateOut,
+      privateToday,
+      privateInside,
+      privateOut,
+    ] = await Promise.all([
       getTrips({ ...noPaging, status: 'ARRIVED_AT_FACTORY' }),
       fetchTripsToday(GATE_TODAY_STATUSES, 'gateInAt'),
       getTripsByStatus(GATE_INSIDE_STATUSES, noPaging),
       getTrips({ ...noPaging, status: 'BILL_GENERATED' }),
       fetchTripsToday(EXITED_STATUSES, 'gateOutAt'),
+      fetchPrivateToday(),
+      fetchPrivateInside(),
+      fetchPrivateExitedToday(),
     ]);
 
     const rows = res =>
@@ -175,15 +150,19 @@ const GateDashboard = ({ navigation }) => {
       inside: rows(insideRes),
       exitPending: rows(exitRes),
       gateOut,
+      privateToday,
+      privateInside,
+      privateOut,
     });
   }, []);
 
   const counts = {
     arrived: trips.arrived.length,
-    today: trips.today.length,
-    inside: trips.inside.length,
-    exitPending: trips.exitPending.length,
-    gateOut: trips.gateOut.length,
+    today: trips.today.length + trips.privateToday.length,
+    inside: trips.inside.length + trips.privateInside.length,
+    // pending exit = bill generated trips + private vehicles still inside
+    exitPending: trips.exitPending.length + trips.privateInside.length,
+    gateOut: trips.gateOut.length + trips.privateOut.length,
   };
 
   useFocusEffect(
@@ -209,8 +188,10 @@ const GateDashboard = ({ navigation }) => {
     id: 'arrived',
     title: 'Arrived at Factory',
     value: String(arrivedCount).padStart(2, '0'),
-    icon: 'truck-alert-outline',
-    gradient: arrivedCount ? [Colors.danger, '#C62828'] : Colors.gradients.green,
+    icon: 'truck-outline',
+    gradient: arrivedCount
+      ? [Colors.danger, '#C62828']
+      : Colors.gradients.green,
     route: 'ArrivedAtFactory',
     full: true,
   });
@@ -285,23 +266,34 @@ const GateDashboard = ({ navigation }) => {
     trip.updatedAt ||
     trip.createdAt;
 
-  const recentLogs = sortByTimeDesc(trips.today, tripEventTime)
+  // Company trips + private visits today, newest first
+  const gateEvents = [
+    ...trips.today.map(trip => ({
+      id: trip.id,
+      number: tripVehicleNumber(trip),
+      exited: Boolean(trip.gateOutAt),
+      at: tripEventTime(trip),
+      tag: '',
+    })),
+    ...trips.privateToday.map(v => ({
+      id: `gv-${v.id}`,
+      number: v.vehicleRegNo,
+      exited: v.status === 'EXITED',
+      at: v.exitAt || v.entryAt,
+      tag: ' • Private',
+    })),
+  ];
+
+  const recentLogs = sortByTimeDesc(gateEvents, e => e.at)
     .slice(0, 3)
-    .map(trip => {
-      const exited = Boolean(trip.gateOutAt);
-      return {
-        id: trip.id,
-        title: exited
-          ? `${tripVehicleNumber(trip)} exited`
-          : `${tripVehicleNumber(trip)} entered`,
-        meta: `${exited ? 'Exit' : 'Entry'} • ${formatGateTime(
-          tripEventTime(trip),
-        )}`,
-        icon: exited ? 'logout-variant' : 'login-variant',
-        iconColor: exited ? Colors.info : Colors.success,
-        iconBg: exited ? Colors.infoBg : Colors.successBg,
-      };
-    });
+    .map(e => ({
+      id: e.id,
+      title: `${e.number} ${e.exited ? 'exited' : 'entered'}`,
+      meta: `${e.exited ? 'Exit' : 'Entry'} • ${formatGateTime(e.at)}${e.tag}`,
+      icon: e.exited ? 'logout-variant' : 'login-variant',
+      iconColor: e.exited ? Colors.info : Colors.success,
+      iconBg: e.exited ? Colors.infoBg : Colors.successBg,
+    }));
 
   const recent =
     recentLogs.length > 0
@@ -310,7 +302,7 @@ const GateDashboard = ({ navigation }) => {
           {
             id: 'none',
             title: 'No gate activity today',
-            meta: 'Today\'s movements will appear here',
+            meta: "Today's movements will appear here",
             icon: 'history',
             iconColor: Colors.textMuted,
             iconBg: Colors.cardColorLight,
@@ -359,7 +351,10 @@ const GateDashboard = ({ navigation }) => {
                   onPress={() =>
                     navigation?.navigate?.(tile.route, { gateAction: tile.id })
                   }
-                  style={[styles.gateTileTouch, tile.full && styles.gateTileFull]}
+                  style={[
+                    styles.gateTileTouch,
+                    tile.full && styles.gateTileFull,
+                  ]}
                 >
                   <LinearGradient
                     colors={tile.gradient}
@@ -404,7 +399,7 @@ const GateDashboard = ({ navigation }) => {
               <TouchableOpacity
                 activeOpacity={0.75}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  onPress={() => navigation?.navigate?.('TodaysEntries')}
+                onPress={() => navigation?.navigate?.('TodaysEntries')}
               >
                 <Text style={styles.viewReportLink}>Gate Log →</Text>
               </TouchableOpacity>
@@ -424,7 +419,9 @@ const GateDashboard = ({ navigation }) => {
                         {
                           height: `${Math.max(
                             8,
-                            Math.round(((Number(bar.count) || 0) / maxBar) * 100),
+                            Math.round(
+                              ((Number(bar.count) || 0) / maxBar) * 100,
+                            ),
                           )}%`,
                         },
                       ]}
@@ -459,9 +456,7 @@ const GateDashboard = ({ navigation }) => {
                 <TouchableOpacity
                   activeOpacity={0.75}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  onPress={() =>
-                    navigation?.navigate?.('GateChecks')
-                  }
+                  onPress={() => navigation?.navigate?.('GateChecks')}
                 >
                   <Text style={styles.viewAllLink}>All →</Text>
                 </TouchableOpacity>
@@ -524,9 +519,7 @@ const GateDashboard = ({ navigation }) => {
                 <TouchableOpacity
                   activeOpacity={0.75}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  onPress={() =>
-                    navigation?.navigate?.('TodaysEntries')
-                  }
+                  onPress={() => navigation?.navigate?.('TodaysEntries')}
                 >
                   <Text style={styles.viewAllLink}>All →</Text>
                 </TouchableOpacity>
