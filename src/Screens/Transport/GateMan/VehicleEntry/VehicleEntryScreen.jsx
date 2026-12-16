@@ -41,6 +41,7 @@ import {
   uploadGatePhoto,
 } from '../../../../utils/gateTrip';
 
+import { useModalKeyboard } from '../../../../hooks/useKeyboardHeight';
 const CATEGORIES = [
   { key: 'registered', label: 'Registered', icon: 'truck-check-outline' },
   { key: 'other', label: 'Add Private Vehicle', icon: 'account-plus-outline' },
@@ -86,6 +87,8 @@ const toEntryVehicle = v => ({
 });
 
 const VehicleEntryScreen = ({ navigation, route }) => {
+  // Modals: scroll inside + stay above the keyboard
+  const modalKb = useModalKeyboard(0.86);
   const [vehicles, setVehicles] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -382,10 +385,6 @@ const VehicleEntryScreen = ({ navigation, route }) => {
       Alert.alert('Movement Required', 'Please select a movement category.');
       return;
     }
-    if (!photo) {
-      Alert.alert('Photo Required', 'Gate-in photo is required.');
-      return;
-    }
     if (photoUploading) {
       Alert.alert('Photo Uploading', 'Photo is uploading, please wait.');
       return;
@@ -393,8 +392,11 @@ const VehicleEntryScreen = ({ navigation, route }) => {
 
     setSubmitting(true);
     try {
-      const gateInPhoto = photoUrl || (await uploadGatePhoto(photo));
-      if (!gateInPhoto) {
+      // Photo is optional: upload only if one was picked
+      const gateInPhoto = photo
+        ? photoUrl || (await uploadGatePhoto(photo))
+        : null;
+      if (photo && !gateInPhoto) {
         Alert.alert('Photo Upload Failed', 'Could not upload gate photo.');
         return;
       }
@@ -403,7 +405,7 @@ const VehicleEntryScreen = ({ navigation, route }) => {
         companyId: modalCompanyId,
         customerId: modalCustomerId,
         movementCategory: modalMovementCategory,
-        gateInPhoto,
+        ...(gateInPhoto ? { gateInPhoto } : {}),
       };
       const result = isArrived
         ? await gateIn({ ...common, tripId: targetVehicle.trip.id })
@@ -646,8 +648,10 @@ const VehicleEntryScreen = ({ navigation, route }) => {
         transparent={true}
         onRequestClose={handleCloseModal}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalContainer}>
+        <View style={[styles.modalBackdrop, modalKb.backdropStyle]}>
+          <View
+            style={[styles.modalContainer, { maxHeight: modalKb.maxHeight }]}
+          >
             <TouchableOpacity
               onPress={handleCloseModal}
               style={styles.modalClose}
@@ -798,7 +802,7 @@ const VehicleEntryScreen = ({ navigation, route }) => {
                 </TouchableOpacity>
 
                 {/* Gate-In Photo */}
-                <Text style={styles.fieldLabel}>Gate-In Photo</Text>
+                <Text style={styles.fieldLabel}>Gate-In Photo (optional)</Text>
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={handlePickPhoto}
@@ -937,8 +941,8 @@ const VehicleEntryScreen = ({ navigation, route }) => {
         transparent={true}
         onRequestClose={closePicker}
       >
-        <View style={styles.pickerBackdrop}>
-          <View style={styles.pickerCard}>
+        <View style={[styles.pickerBackdrop, modalKb.backdropStyle]}>
+          <View style={[styles.pickerCard, { maxHeight: modalKb.maxHeight }]}>
             <View style={styles.pickerHeader}>
               <Text style={styles.pickerTitle}>{pickerModal.title}</Text>
               <TouchableOpacity

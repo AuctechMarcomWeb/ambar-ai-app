@@ -322,7 +322,6 @@ const GateDashboard = ({ navigation }) => {
           userName={user?.name || 'Gate Staff'}
           unreadCount={0}
           onMenuPress={() => navigation?.openDrawer?.()}
-          onSearchPress={() => navigation?.navigate?.('Search')}
           onNotificationPress={() => navigation?.navigate?.('Notifications')}
           onProfilePress={() => navigation?.navigate?.('ProfileScreen')}
         />

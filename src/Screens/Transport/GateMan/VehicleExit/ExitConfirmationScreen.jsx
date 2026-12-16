@@ -28,16 +28,6 @@ const ExitConfirmationScreen = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const handleViewDetails = () => {
-    navigation?.navigate?.('VehicleExitDetails', {
-      vehicle,
-      vehicles,
-      exitId: exitId,
-      exitTime,
-      exitDate,
-    });
-  };
-
   const handleCreateNext = () => {
     if (loading) return;
     setLoading(true);

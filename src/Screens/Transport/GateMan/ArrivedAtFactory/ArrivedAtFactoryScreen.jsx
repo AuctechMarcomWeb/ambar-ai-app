@@ -41,10 +41,13 @@ import {
   toast,
 } from '../../../../utils/workflow';
 
+import { useModalKeyboard } from '../../../../hooks/useKeyboardHeight';
 const ArrivedAtFactoryScreen = ({
   navigation,
   title = 'Arrived at Factory',
 }) => {
+  // Modals: scroll inside + stay above the keyboard
+  const modalKb = useModalKeyboard(0.86);
   const [trips, setTrips] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -204,10 +207,6 @@ const ArrivedAtFactoryScreen = ({
       Alert.alert('Movement Required', 'Please select a movement category.');
       return;
     }
-    if (!photo) {
-      Alert.alert('Photo Required', 'A gate-in photo is required.');
-      return;
-    }
     if (photoUploading) {
       Alert.alert(
         'Photo Uploading',
@@ -218,8 +217,11 @@ const ArrivedAtFactoryScreen = ({
 
     setSubmitting(true);
     try {
-      const gateInPhoto = photoUrl || (await uploadGatePhoto(photo));
-      if (!gateInPhoto) {
+      // Photo is optional: upload only if one was picked
+      const gateInPhoto = photo
+        ? photoUrl || (await uploadGatePhoto(photo))
+        : null;
+      if (photo && !gateInPhoto) {
         Alert.alert('Photo Upload Failed', 'Unable to upload the gate photo.');
         return;
       }
@@ -229,7 +231,7 @@ const ArrivedAtFactoryScreen = ({
         companyId,
         customerId,
         movementCategory: movement,
-        gateInPhoto,
+        ...(gateInPhoto ? { gateInPhoto } : {}),
       });
 
       if (!result.success) {
@@ -432,8 +434,10 @@ const ArrivedAtFactoryScreen = ({
         transparent
         onRequestClose={closeModal}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalContainer}>
+        <View style={[styles.modalBackdrop, modalKb.backdropStyle]}>
+          <View
+            style={[styles.modalContainer, { maxHeight: modalKb.maxHeight }]}
+          >
             <TouchableOpacity
               onPress={closeModal}
               style={styles.modalClose}
@@ -505,7 +509,7 @@ const ArrivedAtFactoryScreen = ({
                   </View>
                 ))}
 
-                <Text style={styles.fieldLabel}>Gate-In Photo</Text>
+                <Text style={styles.fieldLabel}>Gate-In Photo (optional)</Text>
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={handlePickPhoto}

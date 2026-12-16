@@ -10,6 +10,7 @@ import {
   Platform,
   StyleSheet,
   FlatList,
+  KeyboardAvoidingView,
 } from 'react-native';
 
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -18,6 +19,7 @@ import { widthPercentageToDP as wp } from 'react-native-responsive-screen';
 
 import colors from '../themes/colors';
 import { FontFamily, FontSize } from '../themes/typography';
+import { useModalMaxHeight } from '../hooks/useKeyboardHeight';
 
 const GREEN = '#2E8B3E';
 const MONTHS = [
@@ -120,6 +122,9 @@ export const Dropdown = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  // List shrinks above the keyboard while searching
+  const maxH = useModalMaxHeight(0.7, 32);
+  const listH = Math.max(140, Math.min(320, maxH - (searchable ? 70 : 16)));
 
   const list =
     searchable && q.trim()
@@ -186,49 +191,57 @@ export const Dropdown = ({
         animationType="fade"
         onRequestClose={close}
       >
-        <TouchableOpacity
-          style={styles.overlay}
-          activeOpacity={1}
-          onPress={close}
+        <KeyboardAvoidingView
+          style={styles.kavFill}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.sheet} onStartShouldSetResponder={() => true}>
-            {searchable && (
-              <View style={styles.sheetSearch}>
-                <Icon name="magnify" size={20} color="#6B7280" />
+          <TouchableOpacity
+            style={styles.overlay}
+            activeOpacity={1}
+            onPress={close}
+          >
+            <View style={styles.sheet} onStartShouldSetResponder={() => true}>
+              {searchable && (
+                <View style={styles.sheetSearch}>
+                  <Icon name="magnify" size={20} color="#6B7280" />
 
-                <TextInput
-                  style={styles.sheetSearchInput}
-                  placeholder="Search..."
-                  placeholderTextColor={colors.placeHolderColor}
-                  value={q}
-                  onChangeText={setQ}
-                  autoCorrect={false}
+                  <TextInput
+                    style={styles.sheetSearchInput}
+                    placeholder="Search..."
+                    placeholderTextColor={colors.placeHolderColor}
+                    value={q}
+                    onChangeText={setQ}
+                    autoCorrect={false}
+                  />
+                </View>
+              )}
+
+              {list.length === 0 ? (
+                <Text style={styles.sheetEmpty}>No results</Text>
+              ) : (
+                <FlatList
+                  data={list}
+                  keyExtractor={(item, index) => `${index}-${item}`}
+                  renderItem={renderItem}
+                  style={[
+                    styles.sheetList,
+                    { height: listH, maxHeight: listH },
+                  ]}
+                  keyboardShouldPersistTaps="handled"
+                  initialNumToRender={15}
+                  maxToRenderPerBatch={15}
+                  windowSize={7}
+                  removeClippedSubviews={Platform.OS === 'android'}
+                  getItemLayout={(data, index) => ({
+                    length: 46,
+                    offset: 46 * index,
+                    index,
+                  })}
                 />
-              </View>
-            )}
-
-            {list.length === 0 ? (
-              <Text style={styles.sheetEmpty}>No results</Text>
-            ) : (
-              <FlatList
-                data={list}
-                keyExtractor={(item, index) => `${index}-${item}`}
-                renderItem={renderItem}
-                style={styles.sheetList}
-                keyboardShouldPersistTaps="handled"
-                initialNumToRender={15}
-                maxToRenderPerBatch={15}
-                windowSize={7}
-                removeClippedSubviews={Platform.OS === 'android'}
-                getItemLayout={(data, index) => ({
-                  length: 46,
-                  offset: 46 * index,
-                  index,
-                })}
-              />
-            )}
-          </View>
-        </TouchableOpacity>
+              )}
+            </View>
+          </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -578,6 +591,10 @@ const styles = StyleSheet.create({
   },
 
   // Dropdown sheet
+  kavFill: {
+    flex: 1,
+  },
+
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.25)',

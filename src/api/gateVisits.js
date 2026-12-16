@@ -1,4 +1,4 @@
-import { createAxiosInstance } from './apiConfig';
+import { apiErrorMessage, createAxiosInstance } from './apiConfig';
 
 // Backend: ambar-ai-backend/routes/gateVisit.routes.js → /api/v1/gate-visits
 // Private / guest vehicles (no trip flow). GATE role only.
@@ -17,10 +17,7 @@ const normalizeResponse = response => {
 const normalizeError = error => ({
   success: false,
   data: null,
-  message:
-    error?.response?.data?.message ||
-    error?.message ||
-    'Something went wrong. Please try again.',
+  message: apiErrorMessage(error),
   status: error?.response?.status ?? null,
 });
 

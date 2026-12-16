@@ -10,6 +10,7 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
@@ -49,7 +50,10 @@ const UnloadingCompletedScreen = ({ navigation }) => {
       return;
     }
     if (trip.status !== 'ARRIVED_AT_CUSTOMER') {
-      Alert.alert('Not Allowed', 'Mark "Reached Customer" first, then complete unloading.');
+      Alert.alert(
+        'Not Allowed',
+        'Mark "Reached Customer" first, then complete unloading.',
+      );
       return;
     }
     if (!actualQuantity.trim()) {
@@ -84,10 +88,16 @@ const UnloadingCompletedScreen = ({ navigation }) => {
         note,
       });
       if (!res.success) {
-        Alert.alert('Update Failed', res.message || 'Could not update unloading.');
+        Alert.alert(
+          'Update Failed',
+          res.message || 'Could not update unloading.',
+        );
         return;
       }
-      Alert.alert('Unloading Completed', 'Trip status updated. Ready for return journey.');
+      Alert.alert(
+        'Unloading Completed',
+        'Trip status updated. Ready for return journey.',
+      );
       navigation?.navigate?.('ReturningToFactory');
     } finally {
       setLoading(false);
@@ -105,136 +115,145 @@ const UnloadingCompletedScreen = ({ navigation }) => {
           onBackPress={() => navigation.goBack()}
         />
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+        <KeyboardAvoidingView
+          style={kavStyle.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          {/* Header */}
-          <View style={styles.headerSection}>
-            <Text style={styles.headerTitle}>Unloading Completed</Text>
-            <Text style={styles.headerSubtitle}>
-              Record delivery proof and update trip status
-            </Text>
-          </View>
-
-          {/* Form Card */}
-          <View style={styles.formCard}>
-            {/* Actual Quantity */}
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons
-                name="weight"
-                size={18}
-                color={colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Actual Delivered Quantity (e.g. 4800 KG)"
-                placeholderTextColor={colors.textMuted}
-                value={actualQuantity}
-                onChangeText={setActualQuantity}
-                keyboardType="numeric"
-              />
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+          >
+            {/* Header */}
+            <View style={styles.headerSection}>
+              <Text style={styles.headerTitle}>Unloading Completed</Text>
+              <Text style={styles.headerSubtitle}>
+                Record delivery proof and update trip status
+              </Text>
             </View>
 
-            {/* Remarks */}
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons
-                name="note-text"
-                size={18}
-                color={colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.inputMultiline}
-                placeholder="Short remarks about unloading"
-                placeholderTextColor={colors.textMuted}
-                value={remarks}
-                onChangeText={setRemarks}
-                numberOfLines={3}
-              />
-            </View>
+            {/* Form Card */}
+            <View style={styles.formCard}>
+              {/* Actual Quantity */}
+              <View style={styles.inputRow}>
+                <MaterialCommunityIcons
+                  name="weight"
+                  size={18}
+                  color={colors.textSecondary}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Actual Delivered Quantity (e.g. 4800 KG)"
+                  placeholderTextColor={colors.textMuted}
+                  value={actualQuantity}
+                  onChangeText={setActualQuantity}
+                  keyboardType="numeric"
+                />
+              </View>
 
-            {/* Customer OTP */}
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons
-                name="lock-outline"
-                size={18}
-                color={colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Customer OTP / Signature"
-                placeholderTextColor={colors.textMuted}
-                value={customerOTP}
-                onChangeText={setCustomerOTP}
-              />
-            </View>
+              {/* Remarks */}
+              <View style={styles.inputRow}>
+                <MaterialCommunityIcons
+                  name="note-text"
+                  size={18}
+                  color={colors.textSecondary}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.inputMultiline}
+                  placeholder="Short remarks about unloading"
+                  placeholderTextColor={colors.textMuted}
+                  value={remarks}
+                  onChangeText={setRemarks}
+                  numberOfLines={3}
+                />
+              </View>
 
-            {/* Photos */}
-            <View style={styles.inputRow}>
-              <MaterialCommunityIcons
-                name="camera"
-                size={18}
-                color={colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <View style={styles.photoSection}>
-                <TouchableOpacity
-                  onPress={handlePhotoUpload}
-                  style={styles.photoBtn}
-                >
-                  <MaterialCommunityIcons
-                    name="image-plus"
-                    size={20}
-                    color={colors.primary}
-                  />
-                  <Text style={styles.photoText}>Upload Unloading Photo</Text>
-                </TouchableOpacity>
-                {photos.length > 0 && (
-                  <View style={styles.photoPreview}>
-                    <Text style={styles.photoCount}>
-                      {photos.length} photo(s) uploaded
-                    </Text>
-                  </View>
-                )}
+              {/* Customer OTP */}
+              <View style={styles.inputRow}>
+                <MaterialCommunityIcons
+                  name="lock-outline"
+                  size={18}
+                  color={colors.textSecondary}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Customer OTP / Signature"
+                  placeholderTextColor={colors.textMuted}
+                  value={customerOTP}
+                  onChangeText={setCustomerOTP}
+                />
+              </View>
+
+              {/* Photos */}
+              <View style={styles.inputRow}>
+                <MaterialCommunityIcons
+                  name="camera"
+                  size={18}
+                  color={colors.textSecondary}
+                  style={styles.inputIcon}
+                />
+                <View style={styles.photoSection}>
+                  <TouchableOpacity
+                    onPress={handlePhotoUpload}
+                    style={styles.photoBtn}
+                  >
+                    <MaterialCommunityIcons
+                      name="image-plus"
+                      size={20}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.photoText}>Upload Unloading Photo</Text>
+                  </TouchableOpacity>
+                  {photos.length > 0 && (
+                    <View style={styles.photoPreview}>
+                      <Text style={styles.photoCount}>
+                        {photos.length} photo(s) uploaded
+                      </Text>
+                    </View>
+                  )}
+                </View>
               </View>
             </View>
-          </View>
 
-          {/* Submit Button */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleSubmitUnloading}
-            disabled={loading}
-            style={styles.submitBtn}
-          >
-            <LinearGradient
-              colors={colors.gradients.green}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.submitGradient}
+            {/* Submit Button */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleSubmitUnloading}
+              disabled={loading}
+              style={styles.submitBtn}
             >
-              <View style={styles.btnContent}>
-                {loading ? (
-                  <ActivityIndicator size="small" color={colors.textInverse} />
-                ) : (
-                  <>
-                    <MaterialCommunityIcons
-                      name="truck-check-outline"
-                      size={20}
+              <LinearGradient
+                colors={colors.gradients.green}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.submitGradient}
+              >
+                <View style={styles.btnContent}>
+                  {loading ? (
+                    <ActivityIndicator
+                      size="small"
                       color={colors.textInverse}
                     />
-                    <Text style={styles.btnText}>
-                      Confirm Unloading Completed
-                    </Text>
-                  </>
-                )}
-              </View>
-            </LinearGradient>
-          </TouchableOpacity>
-        </ScrollView>
+                  ) : (
+                    <>
+                      <MaterialCommunityIcons
+                        name="truck-check-outline"
+                        size={20}
+                        color={colors.textInverse}
+                      />
+                      <Text style={styles.btnText}>
+                        Confirm Unloading Completed
+                      </Text>
+                    </>
+                  )}
+                </View>
+              </LinearGradient>
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     </AppLayout>
   );
@@ -361,3 +380,6 @@ const styles = StyleSheet.create({
 });
 
 export default UnloadingCompletedScreen;
+
+// Keeps inputs above the keyboard on iOS (Android uses adjustResize)
+const kavStyle = StyleSheet.create({ flex: { flex: 1 } });

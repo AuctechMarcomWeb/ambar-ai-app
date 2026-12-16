@@ -19,16 +19,12 @@ import { ROLE, normalizeRole } from '../config/roles';
  * @returns {Array} Filtered menu items that user has access to
  */
 export const getVisibleMenus = (userPermissions, userRole) => {
-  console.log('🔍 getVisibleMenus called with:');
-  console.log('   - Permissions:', userPermissions?.length, 'items');
-  console.log('   - Role:', userRole);
   
   // SUPERADMIN with empty permissions = show all menus
   if (
     normalizeRole(userRole) === ROLE.SUPERADMIN &&
     (!userPermissions || userPermissions.length === 0)
   ) {
-    console.log('👑 SUPERADMIN with empty permissions - showing ALL menus');
     return Object.entries(MENU_CONFIG)
       .map(([menuKey, menuConfig]) => ({
         key: menuKey,
@@ -39,7 +35,6 @@ export const getVisibleMenus = (userPermissions, userRole) => {
 
   // Regular users: check permissions
   if (!userPermissions || userPermissions.length === 0) {
-    console.log('❌ No permissions found - no menus shown');
     return [];
   }
 
@@ -50,11 +45,9 @@ export const getVisibleMenus = (userPermissions, userRole) => {
     .filter(perm => perm.canView === true)
     .map(perm => perm.module);
 
-  console.log('✅ Accessible Modules (canView: true):', accessibleModules);
 
   // If no modules have canView: true, show empty menu
   if (accessibleModules.length === 0) {
-    console.log('❌ NO MENUS - User has no canView permissions');
     return [];
   }
 
@@ -68,7 +61,6 @@ export const getVisibleMenus = (userPermissions, userRole) => {
     );
 
     if (hasAccess) {
-      console.log('✅ Menu visible:', menuKey);
       visibleMenus.push({
         key: menuKey,
         ...menuConfig,
@@ -76,7 +68,6 @@ export const getVisibleMenus = (userPermissions, userRole) => {
     }
   });
 
-  console.log('📋 Total visible menus:', visibleMenus.length);
   return visibleMenus;
 };
 
@@ -87,7 +78,6 @@ export const getVisibleMenus = (userPermissions, userRole) => {
  */
 export const getMenusByRole = role => {
   const normalizedRole = normalizeRole(role);
-  console.log('🎯 Getting menus for role:', normalizedRole);
   const menuKeys = ROLE_MENUS[normalizedRole] || [];
   return menuKeys
     .map(key => ({

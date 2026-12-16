@@ -17,7 +17,7 @@ import { getTripStatusLabel } from '../../../utils/trip';
 import { tripTime, startOfDayMs } from '../../../utils/tripDashboard';
 import { tripVehicleNumber, tripDriverName, tripCustomerName } from '../../../utils/gateTrip';
 
-const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
+const CAT_MOVEMENT = { Inward: 'INLOADING', Outward: 'OUTLOADING' };
 
 // Factory stages (status → owner, SLA, timer start, action screen)
 const STAGES = [
@@ -63,7 +63,7 @@ const VehicleWorkflowScreen = ({ navigation, route }) => {
   const me = useSelector(s => normalizeRole(getPrimaryRole(s.user?.user || s.user?.profile)));
   const now = useNow();
   const elevated = isElevated(me);
-  const [cat, setCat] = useState(route?.params?.cat || 'Outward');
+  const [cat, setCat] = useState(route?.params?.cat || 'Inward');
   const [filter, setFilter] = useState(route?.params?.filter || (elevated || me === ROLE.GATE ? 'open' : 'mine'));
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);

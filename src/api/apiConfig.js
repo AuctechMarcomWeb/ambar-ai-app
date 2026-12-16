@@ -66,3 +66,19 @@ export const createAxiosInstance = (endpoint = '', options = {}) => {
 
   return instance;
 };
+
+/**
+ * Readable API error text. For 422 validation errors it shows the field
+ * messages (e.g. "Gate-in photo required") instead of only "Validation failed."
+ */
+export const apiErrorMessage = error => {
+  const body = error?.response?.data;
+  const fieldErrors = Array.isArray(body?.errors)
+    ? body.errors.map(e => e?.message).filter(Boolean)
+    : [];
+  if (fieldErrors.length) return [...new Set(fieldErrors)].join('\n');
+  return (
+    body?.message || error?.message || 'Something went wrong. Please try again.'
+  );
+};
+

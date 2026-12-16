@@ -43,6 +43,7 @@ import {
   tripDriverName,
 } from '../../../../utils/gateTrip';
 
+import { useModalKeyboard } from '../../../../hooks/useKeyboardHeight';
 const BILL_SLA = FLOWS.Outward.sla[2]; // 30 min
 const DONE_STATUSES = ['BILL_GENERATED', 'GATE_OUT_COMPLETE'];
 const TABS = [
@@ -89,6 +90,8 @@ const toRow = trip => {
 };
 
 const BillingInvoiceScreen = ({ navigation, route }) => {
+  // Modals: scroll inside + stay above the keyboard
+  const modalKb = useModalKeyboard(0.86);
   const now = useNow();
   const [tab, setTab] = useState(route?.params?.tab || 'pending');
   useEffect(() => {
@@ -461,7 +464,9 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
           style={styles.modalBackdrop}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.modalContainer}>
+          <View
+            style={[styles.modalContainer, { maxHeight: modalKb.maxHeight }]}
+          >
             <TouchableOpacity
               onPress={() => setSelId(null)}
               style={styles.modalClose}
@@ -641,7 +646,9 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
           style={styles.modalBackdrop}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.modalContainer}>
+          <View
+            style={[styles.modalContainer, { maxHeight: modalKb.maxHeight }]}
+          >
             <TouchableOpacity
               onPress={() => setAckFor(null)}
               style={styles.modalClose}

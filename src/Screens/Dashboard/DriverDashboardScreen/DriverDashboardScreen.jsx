@@ -35,6 +35,7 @@ import Colors from '../../../themes/colors';
 import DashboardHeader from '../../../components/DashboardHeader/DashboardHeader';
 import BottomNav from '../../../components/BottomNav/BottomNav';
 
+import { useModalKeyboard } from '../../../hooks/useKeyboardHeight';
 const STEPS = [
   {
     key: 'factory_arrived',
@@ -54,17 +55,9 @@ const STEPS = [
   {
     key: 'gate_out',
     label: 'Gate Out (Exit)',
-    sub: 'Updated after Bill & Gate Security exit',
+    sub: 'Gate exit starts your trip to the customer',
     icon: 'logout-variant',
     auto: true,
-  },
-  {
-    key: 'in_transit',
-    label: 'Start Transit',
-    sub: 'Confirm trip started toward customer',
-    icon: 'truck-delivery-outline',
-    driverAction: 'IN_TRANSIT',
-    doneMsg: 'You are now in transit.',
   },
   {
     key: 'reached_customer',
@@ -83,14 +76,6 @@ const STEPS = [
     needPhoto: true,
   },
   {
-    key: 'left_site',
-    label: 'Departed from Site',
-    sub: 'Confirm departure from customer site',
-    icon: 'truck-fast-outline',
-    driverAction: 'RETURN_TO_FACTORY',
-    doneMsg: 'Return to factory started.',
-  },
-  {
     key: 'return_factory',
     label: 'Returned to Factory',
     sub: 'Confirm return arrival at factory',
@@ -106,11 +91,13 @@ const STATUS_TO_STEP_INDEX = {
   TRIP_ASSIGNED: 1,
   LOADING_COMPLETE: 2,
   BILL_GENERATED: 2,
+  // Gate exit = trip to customer started (no Start Transit button)
   GATE_OUT_COMPLETE: 3,
-  IN_TRANSIT: 4,
-  ARRIVED_AT_CUSTOMER: 5,
-  UNLOADING_COMPLETE: 6,
-  RETURN_TO_FACTORY: 7,
+  IN_TRANSIT: 3,
+  ARRIVED_AT_CUSTOMER: 4,
+  // Unloading done = departed from site (no Departed from Site button)
+  UNLOADING_COMPLETE: 5,
+  RETURN_TO_FACTORY: 5,
   TRIP_COMPLETE: STEPS.length,
 };
 
@@ -145,6 +132,8 @@ function activeTripDriverName(reduxUserState) {
 }
 
 const DriverDashboardScreen = ({ navigation }) => {
+  // Modals: scroll inside + stay above the keyboard
+  const modalKb = useModalKeyboard(0.86);
   const { width } = useWindowDimensions();
   const isCompact = width < 365;
   const dispatch = useDispatch();
@@ -257,7 +246,11 @@ const DriverDashboardScreen = ({ navigation }) => {
 
   const driverDetailRows = [
     { icon: 'account', label: 'Driver Name', value: user?.name },
-    { icon: 'badge-account-outline', label: 'Employee ID', value: user?.userId },
+    {
+      icon: 'badge-account-outline',
+      label: 'Employee ID',
+      value: user?.userId,
+    },
     { icon: 'email-outline', label: 'Email Address', value: user?.email },
     { icon: 'phone-outline', label: 'Phone Number', value: user?.phone },
     {
@@ -603,7 +596,6 @@ const DriverDashboardScreen = ({ navigation }) => {
           profilePhoto={user?.profilePhoto}
           unreadCount={0}
           onMenuPress={() => navigation?.openDrawer?.()}
-          onSearchPress={() => navigation?.navigate?.('Search')}
           onNotificationPress={() => navigation?.navigate?.('Notifications')}
           onProfilePress={() => navigation?.navigate?.('ProfileScreen')}
         />
@@ -695,8 +687,6 @@ const DriverDashboardScreen = ({ navigation }) => {
             </View>
           ) : null}
         </LinearGradient>
-
-  
 
         {/* Active Step Action Card */}
         <View style={styles.actionCard}>
@@ -1005,105 +995,111 @@ const DriverDashboardScreen = ({ navigation }) => {
         animationType="slide"
         onRequestClose={closePhotoModal}
       >
-        <View style={styles.modalBg}>
-          <View style={styles.modalBox}>
-            <View style={styles.modalHeaderRow}>
-              <MaterialCommunityIcons
-                name="camera-plus-outline"
-                size={20}
-                color={Colors.primary}
-              />
-              <Text style={styles.modalTitle}>
-                {activeStep?.key === 'factory_arrived'
-                  ? 'Factory Arrival Photo'
-                  : 'Unloading Photo Proof'}
-              </Text>
-            </View>
-
-            <View style={styles.photoRow}>
-              <TouchableOpacity
-                onPress={() => pickPhoto('camera')}
-                style={styles.photoPickBtn}
-              >
+        <View style={[styles.modalBg, modalKb.backdropStyle]}>
+          <View style={[styles.modalBox, { maxHeight: modalKb.maxHeight }]}>
+            <ScrollView
+              style={styles.modalScroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.modalHeaderRow}>
                 <MaterialCommunityIcons
-                  name="camera-outline"
+                  name="camera-plus-outline"
                   size={20}
                   color={Colors.primary}
                 />
-                <Text style={styles.photoPickText}>Take Photo</Text>
-              </TouchableOpacity>
+                <Text style={styles.modalTitle}>
+                  {activeStep?.key === 'factory_arrived'
+                    ? 'Factory Arrival Photo'
+                    : 'Unloading Photo Proof'}
+                </Text>
+              </View>
 
-              {activeStep?.key !== 'factory_arrived' && (
+              <View style={styles.photoRow}>
                 <TouchableOpacity
-                  onPress={() => pickPhoto('gallery')}
+                  onPress={() => pickPhoto('camera')}
                   style={styles.photoPickBtn}
                 >
                   <MaterialCommunityIcons
-                    name="image-outline"
+                    name="camera-outline"
                     size={20}
                     color={Colors.primary}
                   />
-                  <Text style={styles.photoPickText}>Gallery</Text>
+                  <Text style={styles.photoPickText}>Take Photo</Text>
                 </TouchableOpacity>
-              )}
-            </View>
 
-            {unloadPhoto ? (
-              isImageUri(unloadPhoto) ? (
-                <Image
-                  source={{ uri: unloadPhoto }}
-                  style={styles.photoPreview}
-                  resizeMode="cover"
-                />
-              ) : (
-                <View style={styles.photoNameRow}>
-                  <MaterialCommunityIcons
-                    name="file-image-outline"
-                    size={18}
-                    color={Colors.success}
-                  />
-                  <Text style={styles.photoName} numberOfLines={1}>
-                    {unloadPhoto}
-                  </Text>
-                </View>
-              )
-            ) : (
-              <View style={styles.noPhotoBox}>
-                <MaterialCommunityIcons
-                  name="image-off-outline"
-                  size={22}
-                  color={Colors.textMuted}
-                />
-                <Text style={styles.noPhotoText}>No photo attached yet</Text>
+                {activeStep?.key !== 'factory_arrived' && (
+                  <TouchableOpacity
+                    onPress={() => pickPhoto('gallery')}
+                    style={styles.photoPickBtn}
+                  >
+                    <MaterialCommunityIcons
+                      name="image-outline"
+                      size={20}
+                      color={Colors.primary}
+                    />
+                    <Text style={styles.photoPickText}>Gallery</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-            )}
 
-            <TouchableOpacity
-              onPress={confirmUnloading}
-              disabled={submitting}
-              style={styles.savePhotoBtn}
-              activeOpacity={0.85}
-            >
-              <MaterialCommunityIcons
-                name="check-circle-outline"
-                size={18}
-                color={Colors.textInverse}
-              />
-              <Text style={styles.savePhotoText}>
-                {submitting
-                  ? 'Updating...'
-                  : activeStep?.key === 'factory_arrived'
-                  ? 'Complete Arrival'
-                  : 'Complete Unloading'}
-              </Text>
-            </TouchableOpacity>
+              {unloadPhoto ? (
+                isImageUri(unloadPhoto) ? (
+                  <Image
+                    source={{ uri: unloadPhoto }}
+                    style={styles.photoPreview}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.photoNameRow}>
+                    <MaterialCommunityIcons
+                      name="file-image-outline"
+                      size={18}
+                      color={Colors.success}
+                    />
+                    <Text style={styles.photoName} numberOfLines={1}>
+                      {unloadPhoto}
+                    </Text>
+                  </View>
+                )
+              ) : (
+                <View style={styles.noPhotoBox}>
+                  <MaterialCommunityIcons
+                    name="image-off-outline"
+                    size={22}
+                    color={Colors.textMuted}
+                  />
+                  <Text style={styles.noPhotoText}>No photo attached yet</Text>
+                </View>
+              )}
 
-            <TouchableOpacity
-              onPress={closePhotoModal}
-              style={styles.cancelBtn}
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                onPress={confirmUnloading}
+                disabled={submitting}
+                style={styles.savePhotoBtn}
+                activeOpacity={0.85}
+              >
+                <MaterialCommunityIcons
+                  name="check-circle-outline"
+                  size={18}
+                  color={Colors.textInverse}
+                />
+                <Text style={styles.savePhotoText}>
+                  {submitting
+                    ? 'Updating...'
+                    : activeStep?.key === 'factory_arrived'
+                    ? 'Complete Arrival'
+                    : 'Complete Unloading'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={closePhotoModal}
+                style={styles.cancelBtn}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1524,6 +1520,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'center',
     padding: 18,
+  },
+  modalScroll: {
+    flexGrow: 0,
   },
   modalBox: {
     backgroundColor: Colors.cardColor,

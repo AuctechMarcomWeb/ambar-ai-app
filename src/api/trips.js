@@ -1,4 +1,4 @@
-import { createAxiosInstance } from './apiConfig';
+import { apiErrorMessage, createAxiosInstance } from './apiConfig';
 
 // Backend: ambar-ai-backend/routes/trip.routes.js → /api/v1/trips
 const tripApi = createAxiosInstance('trips');
@@ -24,10 +24,7 @@ const normalizeResponse = response => {
 const normalizeError = error => ({
   success: false,
   data: null,
-  message:
-    error?.response?.data?.message ||
-    error?.message ||
-    'Something went wrong. Please try again.',
+  message: apiErrorMessage(error),
   errors: Array.isArray(error?.response?.data?.errors)
     ? error.response.data.errors
     : [],
