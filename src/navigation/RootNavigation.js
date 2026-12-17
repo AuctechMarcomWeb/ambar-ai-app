@@ -10,6 +10,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setToken, setUser } from '../redux/slice/userSlice';
 import { preloadToken } from '../api/apiConfig';
 import { getProfile } from '../api/auth';
+import usePushNotifications from '../hooks/usePushNotifications';
+import InAppNotificationBanner from '../components/InAppNotification/InAppNotificationBanner';
 import UnauthNavigation from './UnauthNavigation';
 import Sidebar from '../components/Sidebar/Sidebar';
 
@@ -321,6 +323,9 @@ const RootNavigation = () => {
   // Backend user.roles[] is an array; pick the primary role and route on it
   const userRole = getPrimaryRole(user);
 
+  // Push notifications: token sync + listeners only while logged in
+  usePushNotifications(!isLoading && !!token && isAuthenticated);
+
   useEffect(() => {
     const bootstrap = async () => {
       try {
@@ -391,13 +396,17 @@ const RootNavigation = () => {
   const isUserAuthenticated = token && isAuthenticated;
 
   return (
-    <NavigationContainer ref={navigationRef}>
-      {isUserAuthenticated ? (
-        <AuthNavigation userRole={userRole} />
-      ) : (
-        <UnauthNavigation />
-      )}
-    </NavigationContainer>
+    <>
+      <NavigationContainer ref={navigationRef}>
+        {isUserAuthenticated ? (
+          <AuthNavigation userRole={userRole} />
+        ) : (
+          <UnauthNavigation />
+        )}
+      </NavigationContainer>
+      {/* Top banner for pushes received while the app is open */}
+      {isUserAuthenticated && <InAppNotificationBanner />}
+    </>
   );
 };
 

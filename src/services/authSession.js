@@ -1,0 +1,28 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { clearCachedToken } from '../api/apiConfig';
+import { logout } from '../redux/slice/userSlice';
+import { resetNotifications } from '../redux/slice/notificationSlice';
+import { unregisterDeviceForPush } from './notificationService';
+
+const withTimeout = (promise, ms) =>
+  Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]);
+
+/**
+ * Full logout used by every logout button.
+ * Unlinks this phone from push first (needs the auth token), so a logged-out
+ * device stops receiving the user's notifications. Never blocks logout for
+ * more than a few seconds if the network is down.
+ */
+export const performLogout = async dispatch => {
+  try {
+    await withTimeout(unregisterDeviceForPush(), 4000);
+  } catch (error) {
+    console.log('Push unregister on logout failed:', error?.message);
+  }
+
+  await AsyncStorage.multiRemove(['authToken', 'userData']);
+  clearCachedToken();
+  dispatch(resetNotifications());
+  dispatch(logout());
+};

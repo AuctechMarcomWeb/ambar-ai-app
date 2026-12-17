@@ -11,15 +11,13 @@ import {
 } from 'react-native';
 
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
-import { logout } from '../../redux/slice/userSlice';
-import { clearCachedToken } from '../../api/apiConfig';
+import { performLogout } from '../../services/authSession';
 import { ROLE_LABELS, getPrimaryRole } from '../../config/roles';
 import { homeRouteFor } from '../../utils/workflow';
 import { navigateTo } from '../../navigation/navigationRef';
@@ -116,10 +114,7 @@ const ProfileScreen = ({ route }) => {
           style: 'destructive',
           onPress: async () => {
             try {
-              await AsyncStorage.removeItem('authToken');
-              await AsyncStorage.removeItem('userData');
-              clearCachedToken();
-              dispatch(logout());
+              await performLogout(dispatch);
             } catch (error) {
               console.error('Logout error:', error?.message);
               Alert.alert('Error', 'Could not log out. Please try again.');

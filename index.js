@@ -14,5 +14,9 @@ if (!__DEV__) {
 }
 import App from './App';
 import { name as appName } from './app.json';
+import { registerBackgroundHandler } from './src/services/notificationService';
+
+// FCM background/killed-state handler — must be registered outside React
+registerBackgroundHandler();
 
 AppRegistry.registerComponent(appName, () => App);

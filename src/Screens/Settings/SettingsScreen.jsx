@@ -8,15 +8,13 @@ import {
   Alert,
 } from 'react-native';
 import { useDispatch } from 'react-redux';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import { FontFamily, FontSize } from '../../themes/typography';
 import colors from '../../themes/colors';
 import AppLayout from '../../components/AppLayout/AppLayout';
 import BackHeader from '../../components/BackHeader/BackHeader';
-import { logout } from '../../redux/slice/userSlice';
-import { clearCachedToken } from '../../api/apiConfig';
+import { performLogout } from '../../services/authSession';
 import { navigateTo } from '../../navigation/navigationRef';
 import { APP_VERSION } from '../../utils/appInfo';
 
@@ -31,10 +29,7 @@ const SettingsScreen = ({ navigation }) => {
         style: 'destructive',
         onPress: async () => {
           try {
-            await AsyncStorage.removeItem('authToken');
-            await AsyncStorage.removeItem('userData');
-            clearCachedToken();
-            dispatch(logout());
+            await performLogout(dispatch);
           } catch (error) {
             console.error('Logout error:', error);
             Alert.alert('Error', 'Failed to logout. Please try again.');

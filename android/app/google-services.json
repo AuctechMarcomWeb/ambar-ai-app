@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "979969270726",
+    "project_id": "amberaiapp",
+    "storage_bucket": "amberaiapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:979969270726:android:0bb29b01d7878f09d408c7",
+        "android_client_info": {
+          "package_name": "com.amberaiapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB8-Y5rjOvXgfE_Pe_8HG2eQKh0_jzRbIU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

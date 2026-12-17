@@ -17,7 +17,8 @@ import { FontFamily, FontSize } from '../../themes/typography';
 import { getUserAvatarUri, isValidImageUri } from '../../utils/avatar';
 
 const DashboardHeader = ({
-  unreadCount = 0,
+  // Kept for backward compatibility; the bell always shows the live server count
+  unreadCount: _legacyUnreadCount,
   onSearchPress,
   onNotificationPress,
   onProfilePress,
@@ -27,6 +28,7 @@ const DashboardHeader = ({
   const user = useSelector(
     state => state.user?.user || state.user?.profile || {},
   );
+  const unreadCount = useSelector(state => state.notifications?.unreadCount || 0);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   const avatarUri =
@@ -96,7 +98,9 @@ const DashboardHeader = ({
           />
           {unreadCount > 0 && (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{unreadCount}</Text>
+              <Text style={styles.badgeText}>
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </Text>
             </View>
           )}
         </TouchableOpacity>

@@ -55,7 +55,7 @@ const MENU_ITEMS = [
     icon: 'transit-connection-variant',
     route: 'VehicleWorkflow',
     menuKey: 'Transport',
-    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.GATE],
+    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC],
     tint: colors.successBg,
     accent: colors.primary,
   },
