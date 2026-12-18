@@ -12,7 +12,6 @@ import {
   StatusBar,
   TextInput,
   KeyboardAvoidingView,
-  Platform,
   Alert,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -343,7 +342,8 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
 
         <KeyboardAvoidingView
           style={styles.flexOne}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // 'padding' on Android too: edge-to-edge window is not resized by the keyboard
+        behavior="padding"
         >
           <ScrollView
             showsVerticalScrollIndicator={false}

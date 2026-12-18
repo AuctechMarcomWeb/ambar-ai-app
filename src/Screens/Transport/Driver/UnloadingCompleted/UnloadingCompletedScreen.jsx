@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
-  Platform,
   TextInput,
   Alert,
   ActivityIndicator,
@@ -117,7 +116,8 @@ const UnloadingCompletedScreen = ({ navigation }) => {
 
         <KeyboardAvoidingView
           style={kavStyle.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          // 'padding' on Android too: edge-to-edge window is not resized by the keyboard
+        behavior="padding"
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"

@@ -21,7 +21,17 @@ export const performLogout = async dispatch => {
     console.log('Push unregister on logout failed:', error?.message);
   }
 
-  await AsyncStorage.multiRemove(['authToken', 'userData']);
+  // AsyncStorage v3 removed multiRemove → use removeMany.
+  // A storage error must never keep the user logged in.
+  try {
+    await AsyncStorage.removeMany(['authToken', 'userData']);
+  } catch (error) {
+    console.log('Clearing session storage failed:', error?.message);
+    await Promise.allSettled([
+      AsyncStorage.removeItem('authToken'),
+      AsyncStorage.removeItem('userData'),
+    ]);
+  }
   clearCachedToken();
   dispatch(resetNotifications());
   dispatch(logout());

@@ -12,7 +12,6 @@ import {
   Modal,
   KeyboardAvoidingView,
   Platform,
-  Image,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
@@ -32,11 +31,9 @@ import {
   fmtTime,
   toast,
 } from '../../../../utils/workflow';
-import { generateTripBill, acknowledgeTripDelay } from '../../../../api/trips';
+import { acknowledgeTripDelay } from '../../../../api/trips';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import {
-  askForPhoto,
-  uploadGatePhoto,
   tripVehicleNumber,
   tripCompanyName,
   tripCustomerName,
@@ -94,19 +91,17 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
   const modalKb = useModalKeyboard(0.86);
   const now = useNow();
   const [tab, setTab] = useState(route?.params?.tab || 'pending');
+  // Tab can be set by Record Invoice on return (`at` re-triggers same tab)
   useEffect(() => {
     if (route?.params?.tab) setTab(route.params.tab);
-  }, [route?.params?.tab]);
+  }, [route?.params?.tab, route?.params?.at]);
   const [searchText, setSearchText] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [selId, setSelId] = useState(null);
   const [ackFor, setAckFor] = useState(null);
   const [ackReason, setAckReason] = useState('');
-  const [form, setForm] = useState({ billNumber: '', photo: '', remark: '' });
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
   const load = useCallback(async () => {
     const [pendingTrips, doneTrips] = await Promise.all([
@@ -151,45 +146,8 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
   }, [rows, searchText]);
 
   const list = tab === 'pending' ? pending : done;
-  const sel = selId ? rows.find(v => v.id === selId) : null;
-  const isPending = sel?.status === 'LOADING_COMPLETE';
-
-  const openModal = v => {
-    setForm({ billNumber: v.invoice || '', photo: '', remark: '' });
-    setSelId(v.id);
-  };
-
-  const pickPhoto = async () => {
-    const uri = await askForPhoto('Invoice Photo');
-    if (uri) set('photo', uri);
-  };
-
-  const saveInvoice = async () => {
-    if (submitting) return;
-    if (!form.billNumber.trim()) return toast('Enter invoice number');
-    if (!form.photo) return toast('Invoice photo is required');
-
-    setSubmitting(true);
-    try {
-      const photoUrl = await uploadGatePhoto(form.photo);
-      if (!photoUrl) return toast('Photo upload failed. Try again.');
-
-      const res = await generateTripBill({
-        tripId: sel.id,
-        billNumber: form.billNumber.trim(),
-        billPhoto: photoUrl,
-        ...(form.remark.trim() ? { billRemark: form.remark.trim() } : {}),
-      });
-      if (!res.success) return toast(res.message || 'Could not save invoice');
-
-      toast(`Invoice ${form.billNumber.trim()} saved – ${sel.no} sent to Gate`);
-      setSelId(null);
-      await load();
-      setTab('done');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  // Invoice form / details is a full screen
+  const openInvoice = v => navigation.navigate('RecordInvoice', { row: v });
 
   const openAck = v => {
     setAckReason('');
@@ -356,7 +314,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
                   <TouchableOpacity
                     key={v.id}
                     activeOpacity={0.85}
-                    onPress={() => openModal(v)}
+                    onPress={() => openInvoice(v)}
                     style={styles.vehicleItem}
                   >
                     <View style={styles.vehicleLeft}>
@@ -452,188 +410,6 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
           </View>
         </ScrollView>
       </View>
-
-      {/* Invoice Modal */}
-      <Modal
-        visible={!!sel}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setSelId(null)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <View
-            style={[styles.modalContainer, { maxHeight: modalKb.maxHeight }]}
-          >
-            <TouchableOpacity
-              onPress={() => setSelId(null)}
-              style={styles.modalClose}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MaterialCommunityIcons
-                name="close"
-                size={22}
-                color={colors.textSecondary}
-              />
-            </TouchableOpacity>
-
-            {sel ? (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.modalContent}
-              >
-                <MaterialCommunityIcons
-                  name={
-                    isPending
-                      ? 'file-document-edit-outline'
-                      : 'file-check-outline'
-                  }
-                  size={44}
-                  color={colors.primary}
-                  style={styles.modalIcon}
-                />
-                <Text style={styles.modalTitle}>
-                  {isPending ? 'Record Invoice' : 'Invoice Details'}
-                </Text>
-                <Text style={styles.modalSubtitle}>
-                  {sel.no} · {sel.tripNumber}
-                </Text>
-
-                <View style={styles.detailBox}>
-                  {[
-                    ['Customer', sel.cu],
-                    ['Location', sel.location],
-                    ['Material', sel.material],
-                    ['Loaded Qty', `${sel.loadedQty || '-'} ${sel.unit || ''}`],
-                    ['Dispatch Mgr', sel.as],
-                    ['Loaded at', sel.loadedAt ? fmtTime(sel.loadedAt) : '-'],
-                  ].map(([l, val]) => (
-                    <View key={l} style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>{l}</Text>
-                      <Text style={styles.detailValue} numberOfLines={1}>
-                        {val || '-'}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-
-                {isPending ? (
-                  <View style={styles.modalForm}>
-                    <Text style={styles.fieldLabel}>Invoice number *</Text>
-                    <View style={styles.inputRow}>
-                      <MaterialCommunityIcons
-                        name="file-document-outline"
-                        size={18}
-                        color={colors.textSecondary}
-                      />
-                      <TextInput
-                        style={styles.modalInput}
-                        placeholder="e.g. INV-2026-0012"
-                        placeholderTextColor={colors.placeHolderColor}
-                        value={form.billNumber}
-                        onChangeText={v => set('billNumber', v)}
-                        autoCapitalize="characters"
-                      />
-                    </View>
-
-                    <Text style={styles.fieldLabel}>Invoice photo *</Text>
-                    <TouchableOpacity
-                      style={styles.photoBtn}
-                      onPress={pickPhoto}
-                      activeOpacity={0.85}
-                    >
-                      <MaterialCommunityIcons
-                        name={form.photo ? 'check-circle' : 'camera-outline'}
-                        size={18}
-                        color={colors.primary}
-                      />
-                      <Text style={styles.photoText}>
-                        {form.photo
-                          ? 'Photo attached (tap to change)'
-                          : 'Capture / select invoice photo'}
-                      </Text>
-                    </TouchableOpacity>
-                    {form.photo ? (
-                      <Image
-                        source={{ uri: form.photo }}
-                        style={styles.preview}
-                      />
-                    ) : null}
-
-                    <Text style={styles.fieldLabel}>Remark</Text>
-                    <View style={styles.inputRow}>
-                      <MaterialCommunityIcons
-                        name="note-text-outline"
-                        size={18}
-                        color={colors.textSecondary}
-                      />
-                      <TextInput
-                        style={styles.modalInput}
-                        placeholder="Optional (e-way bill no., notes)"
-                        placeholderTextColor={colors.placeHolderColor}
-                        value={form.remark}
-                        onChangeText={v => set('remark', v)}
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={saveInvoice}
-                      style={styles.confirmBtn}
-                      disabled={submitting}
-                    >
-                      <LinearGradient
-                        colors={colors.gradients.green}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 0 }}
-                        style={styles.confirmGradient}
-                      >
-                        {submitting ? (
-                          <ActivityIndicator color={colors.textInverse} />
-                        ) : (
-                          <MaterialCommunityIcons
-                            name="file-send-outline"
-                            size={20}
-                            color={colors.textInverse}
-                          />
-                        )}
-                        <Text style={styles.confirmText}>
-                          {submitting
-                            ? 'Submitting…'
-                            : 'Save Invoice & Send to Gate'}
-                        </Text>
-                      </LinearGradient>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={styles.invoiceBox}>
-                    <Text style={styles.invoiceAmt}>{sel.invoice || '-'}</Text>
-                    {sel.billRemark ? (
-                      <Text style={styles.invoiceMeta}>{sel.billRemark}</Text>
-                    ) : null}
-                    <Text style={styles.invoiceMeta}>
-                      Recorded {sel.invoiceAt ? fmtTime(sel.invoiceAt) : '-'}
-                      {sel.billBy ? ` by ${sel.billBy}` : ''} •{' '}
-                      {sel.status === 'GATE_OUT_COMPLETE'
-                        ? 'Vehicle exited'
-                        : 'Waiting at Gate for exit'}
-                    </Text>
-                    {sel.billPhoto ? (
-                      <Image
-                        source={{ uri: sel.billPhoto }}
-                        style={styles.preview}
-                      />
-                    ) : null}
-                  </View>
-                )}
-              </ScrollView>
-            ) : null}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
 
       {/* Shared delay acknowledgement – same action as TM & DM */}
       <Modal
@@ -936,26 +712,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     marginBottom: 14,
   },
-  detailBox: {
-    width: '100%',
-    backgroundColor: colors.cardColorLight,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-  },
-  detailRow: { flexDirection: 'row', paddingVertical: 3 },
-  detailLabel: {
-    width: 100,
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontWeight: '600',
-  },
-  detailValue: {
-    flex: 1,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-    fontWeight: '700',
-  },
   modalForm: { width: '100%' },
   fieldLabel: {
     fontSize: 12,
@@ -984,27 +740,6 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     paddingVertical: 0,
   },
-  totalBox: {
-    backgroundColor: colors.primaryLight,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 4,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 2,
-  },
-  totalLbl: { fontSize: 12.5, color: colors.textSecondary, fontWeight: '600' },
-  totalVal: { fontSize: 13, color: colors.textPrimary, fontWeight: '700' },
-  grandRow: {
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(30,158,58,0.25)',
-    marginTop: 6,
-    paddingTop: 6,
-  },
-  grandLbl: { fontSize: 15, fontWeight: '800', color: colors.TitleColor },
-  grandVal: { fontSize: 17, fontWeight: '800', color: colors.primary },
   confirmBtn: {
     width: '100%',
     borderRadius: 12,
@@ -1023,43 +758,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily?.bold,
     fontWeight: '700',
     color: colors.textInverse,
-  },
-  invoiceBox: {
-    width: '100%',
-    alignItems: 'center',
-    backgroundColor: colors.primaryLight,
-    borderRadius: 12,
-    padding: 14,
-  },
-  invoiceNo: { fontSize: 14, fontWeight: '800', color: colors.TitleColor },
-  invoiceAmt: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.primary,
-    marginVertical: 4,
-  },
-  invoiceMeta: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  photoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    marginBottom: 8,
-  },
-  photoText: { fontSize: 13, fontWeight: '700', color: colors.primary },
-  preview: {
-    width: '100%',
-    height: 150,
-    borderRadius: 10,
-    marginTop: 6,
-    marginBottom: 8,
   },
 });
 

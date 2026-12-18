@@ -10,14 +10,12 @@ import { visitorExit } from '../../../../redux/slice/workflowSlice';
 import { ROLE, fmtTime, isElevated, toast } from '../../../../utils/workflow';
 import { DashboardShell } from '../../../../components/Workflow/Shells';
 import { SectionCard, InfoNote, PrimaryButton, Pill, EmptyState } from '../../../../components/Workflow/WorkflowUI';
-import { RegisterVisitorSheet } from '../../../../components/Workflow/WorkflowSheets';
 
 const TYPE_ICON = { Car: 'car-side', Bike: 'motorbike', Scooter: 'moped', Tempo: 'van-utility' };
 
 const VisitorLogScreen = ({ navigation }) => {
   const dispatch = useDispatch();
   const { visitors, me, userName } = useWorkflow();
-  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('inside');
   const can = me === ROLE.GATE || isElevated(me);
 
@@ -32,7 +30,7 @@ const VisitorLogScreen = ({ navigation }) => {
         <Text style={{ fontWeight: '800' }}>OTHERS</Text> = vehicles that do not load or unload. Only a security log with entry & exit time – no SLA workflow.
       </InfoNote>
 
-      {can ? <PrimaryButton label="Register entry" icon="plus-circle-outline" tone="purple" onPress={() => setOpen(true)} style={{ marginBottom: 12 }} /> : null}
+      {can ? <PrimaryButton label="Register entry" icon="plus-circle-outline" tone="purple" onPress={() => navigation.navigate('RegisterVisitor')} style={{ marginBottom: 12 }} /> : null}
 
       <View style={styles.tabs}>
         {[
@@ -85,7 +83,6 @@ const VisitorLogScreen = ({ navigation }) => {
         )}
       </SectionCard>
 
-      <RegisterVisitorSheet visible={open} onClose={() => setOpen(false)} onDone={() => setTab('inside')} />
     </DashboardShell>
   );
 };

@@ -6,7 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
+  useWindowDimensions,
   RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -34,12 +34,14 @@ import {
   sortByTimeDesc,
 } from '../../../utils/tripDashboard';
 
-const { width } = Dimensions.get('window');
+// Phones: Alerts & Recent stacked; wide screens: side by side, tiles 4 in a row.
+const WIDE_MIN = 600;
 
 const GATE_TILES = [
   {
     id: 'entry',
     title: 'Vehicle Entry',
+    hi: 'गाड़ी एंट्री',
     subtitle: '(Registered Vehicles)',
     icon: 'login-variant',
     gradient: Colors.gradients.green,
@@ -48,6 +50,7 @@ const GATE_TILES = [
   {
     id: 'exit',
     title: 'Vehicle Exit',
+    hi: 'गाड़ी बाहर',
     subtitle: '(Gate Out)',
     icon: 'logout-variant',
     gradient: Colors.gradients.gold,
@@ -57,6 +60,7 @@ const GATE_TILES = [
   {
     id: 'today',
     title: "Today's Entries",
+    hi: 'आज की एंट्री',
     icon: 'clipboard-check-multiple-outline',
     gradient: [Colors.info, Colors.primary2],
     route: 'TodaysEntries',
@@ -64,6 +68,7 @@ const GATE_TILES = [
   {
     id: 'inside',
     title: 'Inside Factory',
+    hi: 'फैक्ट्री के अंदर',
     icon: 'factory',
     gradient: Colors.gradients.purple,
     route: 'InsideFactory',
@@ -74,12 +79,14 @@ const GATE_ACTIVITY_BARS = [
   {
     key: 'gate-in',
     label: 'Gate In',
+    hi: 'अंदर आई',
     icon: 'login-variant',
     colors: Colors.gradients.green,
   },
   {
     key: 'gate-out',
     label: 'Gate Out',
+    hi: 'बाहर गई',
     icon: 'logout-variant',
     colors: Colors.gradients.gold,
   },
@@ -87,6 +94,7 @@ const GATE_ACTIVITY_BARS = [
   {
     key: 'pending',
     label: 'Pending Out',
+    hi: 'बाहर जाना बाकी',
     icon: 'clock-alert-outline',
     colors: Colors.gradients.purple,
   },
@@ -108,6 +116,9 @@ const GateDashboard = ({ navigation }) => {
   });
 
   const [refreshing, setRefreshing] = useState(false);
+  // Live size (rotation / split screen); large system font counts as narrower
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width / Math.max(fontScale, 1) >= WIDE_MIN;
   const onRefresh = async () => {
     setRefreshing(true);
     try {
@@ -187,6 +198,7 @@ const GateDashboard = ({ navigation }) => {
   }).concat({
     id: 'arrived',
     title: 'Arrived at Factory',
+    hi: 'फैक्ट्री पहुँची गाड़ियाँ',
     value: String(arrivedCount).padStart(2, '0'),
     icon: 'truck-outline',
     gradient: arrivedCount
@@ -213,7 +225,7 @@ const GateDashboard = ({ navigation }) => {
   const gateAlerts = [
     ...trips.exitPending.slice(0, 2).map(trip => ({
       id: `exit-${trip.id}`,
-      title: `${tripVehicleNumber(trip)} exit pending`,
+      title: `${tripVehicleNumber(trip)} exit pending · बाहर जाना बाकी`,
       subtitle: `${tripCustomerName(trip)} • Bill generated ${formatGateTime(
         trip.billGeneratedAt || trip.updatedAt,
       )}`,
@@ -227,7 +239,7 @@ const GateDashboard = ({ navigation }) => {
     })),
     ...trips.arrived.slice(0, 2).map(trip => ({
       id: `arrived-${trip.id}`,
-      title: `${tripVehicleNumber(trip)} waiting at gate`,
+      title: `${tripVehicleNumber(trip)} waiting at gate · गेट पर इंतज़ार`,
       subtitle: `Arrived ${formatGateTime(
         trip.arrivedAtFactoryAt || trip.createdAt,
       )} • Gate-in pending`,
@@ -247,8 +259,8 @@ const GateDashboard = ({ navigation }) => {
       : [
           {
             id: 'none',
-            title: 'No pending gate check',
-            subtitle: 'All vehicles are clear',
+            title: 'No pending gate check · कोई जाँच बाकी नहीं',
+            subtitle: 'All vehicles are clear · सब गाड़ियाँ क्लियर',
             badge: 'OK',
             badgeBg: Colors.successBg,
             badgeColor: Colors.success,
@@ -288,7 +300,9 @@ const GateDashboard = ({ navigation }) => {
     .slice(0, 3)
     .map(e => ({
       id: e.id,
-      title: `${e.number} ${e.exited ? 'exited' : 'entered'}`,
+      title: `${e.number} ${
+        e.exited ? 'exited · बाहर गई' : 'entered · अंदर आई'
+      }`,
       meta: `${e.exited ? 'Exit' : 'Entry'} • ${formatGateTime(e.at)}${e.tag}`,
       icon: e.exited ? 'logout-variant' : 'login-variant',
       iconColor: e.exited ? Colors.info : Colors.success,
@@ -301,7 +315,7 @@ const GateDashboard = ({ navigation }) => {
       : [
           {
             id: 'none',
-            title: 'No gate activity today',
+            title: 'No gate activity today · आज कोई एंट्री नहीं',
             meta: "Today's movements will appear here",
             icon: 'history',
             iconColor: Colors.textMuted,
@@ -352,6 +366,7 @@ const GateDashboard = ({ navigation }) => {
                   }
                   style={[
                     styles.gateTileTouch,
+                    wide && styles.gateTileTouchWide,
                     tile.full && styles.gateTileFull,
                   ]}
                 >
@@ -369,6 +384,11 @@ const GateDashboard = ({ navigation }) => {
                     <Text style={styles.gateTileTitle} numberOfLines={1}>
                       {tile.title}
                     </Text>
+                    {tile.hi ? (
+                      <Text style={styles.gateTileHi} numberOfLines={1}>
+                        {tile.hi}
+                      </Text>
+                    ) : null}
                     {tile.subtitle ? (
                       <Text style={styles.gateTileSub} numberOfLines={1}>
                         {tile.subtitle}
@@ -392,7 +412,7 @@ const GateDashboard = ({ navigation }) => {
                   color={Colors.accent}
                 />
                 <Text style={styles.miniCardTitle}>
-                  Today&apos;s Gate Activity
+                  Today&apos;s Gate Activity · आज की गेट गतिविधि
                 </Text>
               </View>
               <TouchableOpacity
@@ -435,14 +455,19 @@ const GateDashboard = ({ navigation }) => {
                   <Text style={styles.barLabel} numberOfLines={1}>
                     {bar.label}
                   </Text>
+                  {bar.hi ? (
+                    <Text style={styles.barHi} numberOfLines={1}>
+                      {bar.hi}
+                    </Text>
+                  ) : null}
                 </View>
               ))}
             </View>
           </View>
 
           {/* Gate Alerts + Recent Gate Logs */}
-          <View style={styles.bottomSplitRow}>
-            <View style={styles.attentionCard}>
+          <View style={[styles.bottomSplitRow, wide && styles.bottomSplitWide]}>
+            <View style={[styles.attentionCard, wide && styles.splitCardWide]}>
               <View style={styles.splitHeader}>
                 <View style={styles.splitTitleLeft}>
                   <MaterialCommunityIcons
@@ -450,7 +475,7 @@ const GateDashboard = ({ navigation }) => {
                     size={16}
                     color={Colors.danger}
                   />
-                  <Text style={styles.splitTitle}>Gate Checks</Text>
+                  <Text style={styles.splitTitle}>Gate Checks · गेट जाँच</Text>
                 </View>
                 <TouchableOpacity
                   activeOpacity={0.75}
@@ -505,7 +530,7 @@ const GateDashboard = ({ navigation }) => {
               ))}
             </View>
 
-            <View style={styles.recentCard}>
+            <View style={[styles.recentCard, wide && styles.splitCardWide]}>
               <View style={styles.splitHeader}>
                 <View style={styles.splitTitleLeft}>
                   <MaterialCommunityIcons
@@ -513,7 +538,9 @@ const GateDashboard = ({ navigation }) => {
                     size={16}
                     color={Colors.success}
                   />
-                  <Text style={styles.splitTitle}>Recent Gate</Text>
+                  <Text style={styles.splitTitle}>
+                    Recent Gate · हाल की एंट्री
+                  </Text>
                 </View>
                 <TouchableOpacity
                   activeOpacity={0.75}
@@ -575,6 +602,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 18,
+    flexGrow: 1,
   },
   bodyContainer: {
     paddingHorizontal: 11,
@@ -597,7 +625,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   gateTileTouch: {
-    width: (width - 52) / 2,
+    width: '48.8%',
     marginBottom: 8,
     borderRadius: 14,
     overflow: 'hidden',
@@ -619,6 +647,14 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Colors.textInverse,
     marginTop: 4,
+    textAlign: 'center',
+  },
+  gateTileHi: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textInverse,
+    opacity: 0.92,
+    marginTop: 1,
     textAlign: 'center',
   },
   gateTileSub: {
@@ -709,6 +745,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 1,
+    marginRight: 6,
   },
   viewReportLink: {
     paddingVertical: 4,
@@ -721,7 +759,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    height: 108,
+    minHeight: 122,
     paddingTop: 4,
   },
   barColumn: {
@@ -730,7 +768,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   barCount: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: Colors.TitleColor,
     marginBottom: 3,
@@ -751,21 +789,24 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   barLabel: {
-    fontSize: 8.5,
+    fontSize: 10,
     color: Colors.textSecondary,
     fontWeight: '500',
     marginTop: 1,
   },
-  bottomSplitRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
+  barHi: {
+    fontSize: 9.5,
+    color: Colors.accent,
+    fontWeight: '700',
   },
+  bottomSplitRow: { gap: 10 },
+  bottomSplitWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  splitCardWide: { flex: 1 },
+  gateTileTouchWide: { width: '24%' },
   attentionCard: {
-    flex: 1.12,
     backgroundColor: Colors.cardColor,
     borderRadius: 16,
-    padding: 10,
+    padding: 12,
     elevation: 2,
     shadowColor: Colors.black,
     shadowOffset: { width: 0, height: 2 },
@@ -773,10 +814,9 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   recentCard: {
-    flex: 0.98,
     backgroundColor: Colors.cardColor,
     borderRadius: 16,
-    padding: 10,
+    padding: 12,
     elevation: 2,
     shadowColor: Colors.black,
     shadowOffset: { width: 0, height: 2 },
@@ -796,7 +836,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   splitTitle: {
-    fontSize: 12,
+    flexShrink: 1,
+    fontSize: 13.5,
     fontWeight: '700',
     color: Colors.TitleColor,
   },
@@ -813,35 +854,34 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardColorLight,
     borderRadius: 10,
     borderLeftWidth: 3,
-    paddingVertical: 7,
-    paddingHorizontal: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     marginBottom: 6,
   },
   attentionIconCol: {
-    marginRight: 5,
+    marginRight: 8,
   },
   attentionTextCol: {
     flex: 1,
-    marginRight: 4,
+    marginRight: 6,
   },
   attentionTitle: {
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: '700',
     color: Colors.TitleColor,
-    lineHeight: 13,
   },
   attentionSub: {
-    fontSize: 9,
+    fontSize: 11,
     color: Colors.secondary,
-    marginTop: 1,
+    marginTop: 2,
   },
   attentionBadge: {
     borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   attentionBadgeText: {
-    fontSize: 9,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   recentRow: {
@@ -870,13 +910,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   recentTitle: {
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: '700',
     color: Colors.TitleColor,
-    lineHeight: 13,
   },
   recentMeta: {
-    fontSize: 9,
+    fontSize: 11,
     color: Colors.secondary,
     marginTop: 2,
   },

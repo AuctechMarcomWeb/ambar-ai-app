@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
-  ScrollView,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -34,15 +33,7 @@ import {
   PrimaryButton,
   InfoNote,
 } from '../../../../components/Workflow/WorkflowUI';
-import {
-  assignTripToDispatch,
-  acknowledgeTripDelay,
-} from '../../../../api/trips';
-import {
-  getDispatchManagers,
-  getCustomers,
-  getUnits,
-} from '../../../../api/masters';
+import { acknowledgeTripDelay } from '../../../../api/trips';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import {
   tripVehicleNumber,
@@ -52,95 +43,6 @@ import {
 } from '../../../../utils/gateTrip';
 
 const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
-
-const emptyForm = () => ({
-  customerId: '',
-  customerName: '',
-  location: '',
-  managerId: '',
-  managerName: '',
-  material: '',
-  qty: '',
-  unit: '',
-  remarks: '',
-});
-
-// Inline dropdown inside the assign sheet: tap row → options list opens below.
-const DropdownField = ({
-  label,
-  required,
-  value,
-  placeholder,
-  open,
-  onToggle,
-  options,
-  onSelect,
-}) => (
-  <View style={{ marginTop: 10 }}>
-    <Text style={styles.ddLabel}>
-      {label}
-      {required ? <Text style={{ color: colors.danger }}> *</Text> : null}
-    </Text>
-    <TouchableOpacity
-      activeOpacity={0.85}
-      onPress={onToggle}
-      style={styles.ddRow}
-    >
-      <Text
-        style={[styles.ddText, !value && styles.ddPlaceholder]}
-        numberOfLines={1}
-      >
-        {value || placeholder}
-      </Text>
-      <MaterialCommunityIcons
-        name={open ? 'chevron-up' : 'chevron-down'}
-        size={20}
-        color={colors.textSecondary}
-      />
-    </TouchableOpacity>
-    {open ? (
-      <ScrollView
-        style={styles.ddList}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {options.length ? (
-          options.map(o => (
-            <TouchableOpacity
-              key={o.id}
-              activeOpacity={0.8}
-              onPress={() => onSelect(o)}
-              style={styles.ddItem}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.ddItemTitle} numberOfLines={1}>
-                  {o.label}
-                </Text>
-                {o.sublabel ? (
-                  <Text style={styles.ddItemSub} numberOfLines={1}>
-                    {o.sublabel}
-                  </Text>
-                ) : null}
-              </View>
-              {value === o.label ? (
-                <MaterialCommunityIcons
-                  name="check"
-                  size={16}
-                  color={colors.primary}
-                />
-              ) : null}
-            </TouchableOpacity>
-          ))
-        ) : (
-          <Text style={[styles.meta, { padding: 10 }]}>
-            No options available
-          </Text>
-        )}
-      </ScrollView>
-    ) : null}
-  </View>
-);
 
 const ackByOf = trip => {
   if (!trip?.delayAcknowledgedAt) return null;
@@ -176,44 +78,24 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
   const now = useNow();
   const [cat, setCat] = useState(route?.params?.cat || 'Inward');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState(null);
   const [ackFor, setAckFor] = useState(null);
   const [ackReason, setAckReason] = useState('');
-  const [form, setForm] = useState(emptyForm());
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
   const [waitingTrips, setWaitingTrips] = useState([]);
   const [assignedTrips, setAssignedTrips] = useState([]);
-  const [managers, setManagers] = useState([]);
-  const [customers, setCustomers] = useState([]);
-  const [units, setUnits] = useState([]); // Unit master se – no default
-  const [openField, setOpenField] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
-    const [waiting, assigned, managerRes, customerRes, unitRes] =
-      await Promise.all([
-        fetchTripsByStatus(['GATE_IN_COMPLETE']),
-        fetchTripsByStatus(['TRIP_ASSIGNED']),
-        getDispatchManagers(),
-        getCustomers(),
-        getUnits(),
-      ]);
+    const [waiting, assigned] = await Promise.all([
+      fetchTripsByStatus(['GATE_IN_COMPLETE']),
+      fetchTripsByStatus(['TRIP_ASSIGNED']),
+    ]);
 
     setWaitingTrips((waiting || []).reduce((acc, t) => [...acc, toRow(t)], []));
     setAssignedTrips(
       (assigned || []).reduce((acc, t) => [...acc, toRow(t)], []),
     );
-    if (managerRes.success && Array.isArray(managerRes.data)) {
-      setManagers(managerRes.data);
-    }
-    if (customerRes.success && Array.isArray(customerRes.data)) {
-      setCustomers(customerRes.data);
-    }
-    if (unitRes.success && Array.isArray(unitRes.data)) {
-      setUnits(unitRes.data);
-    }
     setLoading(false);
   }, []);
 
@@ -254,108 +136,9 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
     v => minsSince(v.ts, now) > slaLimit && !v.ack,
   ).length;
 
-  const customerAddress = c =>
-    c?.shippingAddress ||
-    c?.billingAddress ||
-    [c?.city, c?.state].filter(Boolean).join(', ') ||
-    '';
-
-  const customerOptions = useMemo(() => {
-    const fromApi = customers.map(c => ({
-      id: c.id,
-      label: c.partyName,
-      sublabel: c.partyCode || c.mobileNumber || '',
-      address: customerAddress(c),
-    }));
-    // If the trip's existing customer is not in the list, keep it as an option too
-    if (
-      selected?.customerId &&
-      !fromApi.some(o => o.id === selected.customerId)
-    ) {
-      fromApi.unshift({
-        id: selected.customerId,
-        label: selected.customer,
-        sublabel: 'Current customer',
-      });
-    }
-    return fromApi;
-  }, [customers, selected]);
-
-  const managerOptions = useMemo(
-    () =>
-      managers.map(m => ({
-        id: m.id,
-        label: m.name,
-        sublabel: m.userId || '',
-      })),
-    [managers],
-  );
-
-  const unitOptions = useMemo(
-    () => units.map(u => ({ id: u, label: u })),
-    [units],
-  );
-
-  const toggleField = field =>
-    setOpenField(prev => (prev === field ? null : field));
-
-  const openAssign = v => {
-    const tripCustomer = customers.find(c => c.id === v.customerId) || null;
-    setForm({
-      ...emptyForm(),
-      customerId: v.customerId || '',
-      customerName: v.customer !== '-' ? v.customer : '',
-      // Auto-fill the customer's shipping address into delivery location
-      location: tripCustomer ? customerAddress(tripCustomer) : '',
-      managerId: managers[0]?.id || '',
-      managerName: managers[0]?.name || '',
-      unit: '',
-    });
-    setOpenField(null);
-    setSelected(v);
-  };
-
-  const save = async () => {
-    if (!selected || submitting) return;
-    if (!form.location.trim()) return toast('Enter delivery location');
-    if (!form.material.trim()) return toast('Enter material name');
-    if (!form.qty.trim() || Number(form.qty) <= 0)
-      return toast('Enter valid quantity');
-
-    const manager =
-      managers.find(m => m.id === form.managerId) || managers[0] || null;
-    if (!manager) {
-      return Alert.alert(
-        'Dispatch Manager Missing',
-        'No active dispatch manager found. Please contact admin.',
-      );
-    }
-    if (!form.unit) return toast('Select a unit');
-
-    setSubmitting(true);
-    const result = await assignTripToDispatch({
-      tripId: selected.id,
-      ...(form.customerId ? { customerId: form.customerId } : {}),
-      deliveryLocation: form.location.trim(),
-      dispatchManagerId: manager.id,
-      materialDescription: form.material.trim(),
-      quantity: Number(form.qty),
-      unit: form.unit,
-      ...(form.remarks.trim() ? { assignRemark: form.remarks.trim() } : {}),
-    });
-    setSubmitting(false);
-
-    if (!result.success) {
-      return Alert.alert(
-        'Assignment Failed',
-        result.message || 'Please try again.',
-      );
-    }
-
-    toast(`${selected.no} sent to ${manager.name}`);
-    setSelected(null);
-    load();
-  };
+  // Assign form is a full screen
+  const openAssign = v =>
+    navigation.navigate('AssignDispatch', { row: v, cat });
 
   const openAck = v => {
     setAckReason('');
@@ -585,100 +368,6 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
         )}
       </SectionCard>
 
-      {/* Assign form */}
-      <Sheet
-        visible={!!selected}
-        onClose={() => !submitting && setSelected(null)}
-        title="Assign to Dispatch Manager"
-        subtitle={
-          selected
-            ? `${selected.no} · ${selected.tripNumber} · Driver ${selected.driver}`
-            : ''
-        }
-      >
-        <DropdownField
-          label="Customer"
-          value={form.customerName}
-          placeholder="Select customer"
-          open={openField === 'customer'}
-          onToggle={() => toggleField('customer')}
-          options={customerOptions}
-          onSelect={o => {
-            set('customerId', o.id);
-            set('customerName', o.label);
-            // Shipping address auto-fill (user can edit it later)
-            if (o.address) set('location', o.address);
-            setOpenField(null);
-          }}
-        />
-        <Field
-          label="Delivery location"
-          required
-          value={form.location}
-          onChangeText={v => set('location', v)}
-          placeholder="Customer site / city"
-        />
-        <DropdownField
-          label="Dispatch Manager"
-          required
-          value={form.managerName}
-          placeholder="Select dispatch manager"
-          open={openField === 'manager'}
-          onToggle={() => toggleField('manager')}
-          options={managerOptions}
-          onSelect={o => {
-            set('managerId', o.id);
-            set('managerName', o.label);
-            setOpenField(null);
-          }}
-        />
-        <Field
-          label={cat === 'Outward' ? 'Material to load' : 'Material to unload'}
-          required
-          value={form.material}
-          onChangeText={v => set('material', v)}
-          placeholder="e.g. Printed cartons"
-        />
-        <Field
-          label="Quantity"
-          required
-          value={form.qty}
-          onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))}
-          keyboardType="numeric"
-          placeholder="0"
-        />
-        <DropdownField
-          label="Unit"
-          required
-          value={form.unit}
-          placeholder="Select unit"
-          open={openField === 'unit'}
-          onToggle={() => toggleField('unit')}
-          options={unitOptions}
-          onSelect={o => {
-            set('unit', o.label);
-            setOpenField(null);
-          }}
-        />
-        <Field
-          label="Remarks"
-          value={form.remarks}
-          onChangeText={v => set('remarks', v)}
-          placeholder="Optional instructions"
-        />
-        <View style={{ height: 12 }} />
-        <InfoNote icon="bell-ring-outline" tone="blue">
-          {form.managerName || 'Dispatch Manager'} gets notified and loading
-          starts from the Material Loading screen.
-        </InfoNote>
-        <PrimaryButton
-          label={submitting ? 'Assigning...' : 'Send to Dispatch Manager'}
-          icon="send"
-          disabled={submitting}
-          onPress={save}
-        />
-      </Sheet>
-
       {/* Delay acknowledgement */}
       <Sheet
         visible={!!ackFor}
@@ -844,49 +533,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 12,
   },
-  ddLabel: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    marginBottom: 6,
-  },
-  ddRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.cardColorLight,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 46,
-  },
-  ddText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  ddPlaceholder: { color: colors.textMuted, fontWeight: '400' },
-  ddList: {
-    marginTop: 6,
-    backgroundColor: colors.cardColorLight,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-    borderRadius: 10,
-    maxHeight: 180,
-  },
-  ddItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.neutral.border,
-  },
-  ddItemTitle: { fontSize: 13.5, fontWeight: '700', color: colors.TitleColor },
-  ddItemSub: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
 });
 
 export default VehicleAssignmentScreen;

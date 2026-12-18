@@ -7,7 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
+  useWindowDimensions,
   RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -17,7 +17,9 @@ import Colors from '../../themes/colors';
 import DashboardHeader from '../DashboardHeader/DashboardHeader';
 import BottomNav from '../BottomNav/BottomNav';
 
-const { width } = Dimensions.get('window');
+// Phones: Alerts & Recent stacked (full width, readable at any font size).
+// Wide screens (tablet / landscape): side by side, tiles 4 in a row.
+const WIDE_MIN = 600;
 
 const RoleDashboard = ({
   navigation,
@@ -39,6 +41,9 @@ const RoleDashboard = ({
   const recentAll = () => go(recentLink?.route, recentLink?.params);
   const go = (route, params) => route && navigation?.navigate?.(route, params);
   const [refreshing, setRefreshing] = useState(false);
+  // Live size (rotation / split screen); large system font counts as narrower
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width / Math.max(fontScale, 1) >= WIDE_MIN;
 
   const handleRefresh = async () => {
     if (!onRefresh) return;
@@ -88,7 +93,10 @@ const RoleDashboard = ({
                   key={tile.id}
                   activeOpacity={0.86}
                   onPress={() => go(tile.route, tile.params)}
-                  style={styles.gateTileTouch}
+                  style={[
+                    styles.gateTileTouch,
+                    wide && styles.gateTileTouchWide,
+                  ]}
                 >
                   <LinearGradient
                     colors={tile.gradient}
@@ -174,8 +182,8 @@ const RoleDashboard = ({
           </View>
 
           {/* Alerts + Recent */}
-          <View style={styles.bottomSplitRow}>
-            <View style={styles.attentionCard}>
+          <View style={[styles.bottomSplitRow, wide && styles.bottomSplitWide]}>
+            <View style={[styles.attentionCard, wide && styles.splitCardWide]}>
               <TouchableOpacity
                 activeOpacity={0.75}
                 disabled={!alertsLink}
@@ -233,7 +241,7 @@ const RoleDashboard = ({
               ))}
             </View>
 
-            <View style={styles.recentCard}>
+            <View style={[styles.recentCard, wide && styles.splitCardWide]}>
               <TouchableOpacity
                 activeOpacity={0.75}
                 disabled={!recentLink}
@@ -313,7 +321,7 @@ const card = {
 const styles = StyleSheet.create({
   screenRoot: { flex: 1, backgroundColor: Colors.background },
   fixedHeaderWrap: { zIndex: 10, elevation: 4 },
-  scrollContent: { paddingBottom: 18 },
+  scrollContent: { paddingBottom: 18, flexGrow: 1 },
   bodyContainer: { paddingHorizontal: 11, marginTop: 12 },
   gateSectionCard: {
     ...card,
@@ -329,7 +337,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   gateTileTouch: {
-    width: (width - 52) / 2,
+    width: '48.8%',
     marginBottom: 8,
     borderRadius: 14,
     overflow: 'hidden',
@@ -339,6 +347,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 4,
   },
+  gateTileTouchWide: { width: '24%' },
   gateTileGradient: {
     minHeight: 88,
     paddingVertical: 10,
@@ -396,7 +405,7 @@ const styles = StyleSheet.create({
   },
   barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   barCount: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: Colors.TitleColor,
     marginBottom: 3,
@@ -412,18 +421,16 @@ const styles = StyleSheet.create({
   barFill: { width: '100%', borderRadius: 6 },
   barIcon: { marginTop: 4 },
   barLabel: {
-    fontSize: 8.5,
+    fontSize: 10,
     color: Colors.textSecondary,
     fontWeight: '500',
     marginTop: 1,
   },
-  bottomSplitRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  attentionCard: { ...card, flex: 1.12, borderRadius: 16, padding: 10 },
-  recentCard: { ...card, flex: 0.98, borderRadius: 16, padding: 10 },
+  bottomSplitRow: { gap: 10 },
+  bottomSplitWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  attentionCard: { ...card, borderRadius: 16, padding: 12 },
+  recentCard: { ...card, borderRadius: 16, padding: 12 },
+  splitCardWide: { flex: 1 },
   splitHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -437,7 +444,12 @@ const styles = StyleSheet.create({
     gap: 4,
     flexShrink: 1,
   },
-  splitTitle: { fontSize: 12, fontWeight: '700', color: Colors.TitleColor },
+  splitTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Colors.TitleColor,
+    flexShrink: 1,
+  },
   viewAllLink: {
     fontSize: 12,
     fontWeight: '800',
@@ -451,21 +463,20 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cardColorLight,
     borderRadius: 10,
     borderLeftWidth: 3,
-    paddingVertical: 7,
-    paddingHorizontal: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     marginBottom: 6,
   },
-  attentionIconCol: { marginRight: 5 },
-  attentionTextCol: { flex: 1, marginRight: 4 },
+  attentionIconCol: { marginRight: 8 },
+  attentionTextCol: { flex: 1, marginRight: 6 },
   attentionTitle: {
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: '700',
     color: Colors.TitleColor,
-    lineHeight: 13,
   },
-  attentionSub: { fontSize: 9, color: Colors.secondary, marginTop: 1 },
-  attentionBadge: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 },
-  attentionBadgeText: { fontSize: 9, fontWeight: '700' },
+  attentionSub: { fontSize: 11, color: Colors.secondary, marginTop: 2 },
+  attentionBadge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  attentionBadgeText: { fontSize: 10.5, fontWeight: '700' },
   recentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -487,12 +498,11 @@ const styles = StyleSheet.create({
   },
   recentTextCol: { flex: 1 },
   recentTitle: {
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: '700',
     color: Colors.TitleColor,
-    lineHeight: 13,
   },
-  recentMeta: { fontSize: 9, color: Colors.secondary, marginTop: 2 },
+  recentMeta: { fontSize: 11, color: Colors.secondary, marginTop: 2 },
 });
 
 export default RoleDashboard;

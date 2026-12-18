@@ -15,6 +15,7 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import { useDispatch, useSelector } from 'react-redux';
+import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   arrivedAtFactory,
@@ -40,7 +41,9 @@ const STEPS = [
   {
     key: 'factory_arrived',
     label: 'Arrived at Factory',
+    labelHi: 'फैक्ट्री पहुँचे',
     sub: 'Capture arrival photo at factory gate',
+    subHi: 'फैक्ट्री गेट पर पहुँचकर फोटो खींचें',
     icon: 'factory',
     needPhoto: true,
     doneMsg: 'Factory arrival updated.',
@@ -48,21 +51,27 @@ const STEPS = [
   {
     key: 'maal_loaded',
     label: 'Material Loaded',
+    labelHi: 'माल लोड हुआ',
     sub: 'Updated by Gate-In / Dispatch Manager',
+    subHi: 'गेट / डिस्पैच मैनेजर अपडेट करेंगे',
     icon: 'package-variant-closed',
     auto: true,
   },
   {
     key: 'gate_out',
     label: 'Gate Out (Exit)',
+    labelHi: 'गेट से बाहर',
     sub: 'Gate exit starts your trip to the customer',
+    subHi: 'गेट से निकलते ही कस्टमर की ट्रिप शुरू',
     icon: 'logout-variant',
     auto: true,
   },
   {
     key: 'reached_customer',
     label: 'Reached Customer',
+    labelHi: 'कस्टमर के पास पहुँचे',
     sub: 'Confirm arrival at customer site',
+    subHi: 'कस्टमर साइट पर पहुँचकर बटन दबाएँ',
     icon: 'map-marker-check-outline',
     driverAction: 'ARRIVED_AT_CUSTOMER',
     doneMsg: 'Customer arrival updated.',
@@ -70,7 +79,9 @@ const STEPS = [
   {
     key: 'unloading_done',
     label: 'Unloading Photo & Done',
+    labelHi: 'माल उतारा – फोटो लगाएँ',
     sub: 'Attach unloading photo and mark done',
+    subHi: 'माल उतारने की फोटो लगाकर पूरा करें',
     icon: 'camera-plus-outline',
     driverAction: 'UNLOADING_COMPLETE',
     needPhoto: true,
@@ -78,7 +89,9 @@ const STEPS = [
   {
     key: 'return_factory',
     label: 'Returned to Factory',
+    labelHi: 'फैक्ट्री वापस आए',
     sub: 'Confirm return arrival at factory',
+    subHi: 'फैक्ट्री वापस पहुँचकर बटन दबाएँ',
     icon: 'home-export-outline',
     driverAction: 'ARRIVED_AT_FACTORY_FINAL',
     doneMsg: 'Trip completed successfully.',
@@ -100,6 +113,23 @@ const STATUS_TO_STEP_INDEX = {
   RETURN_TO_FACTORY: 5,
   TRIP_COMPLETE: STEPS.length,
 };
+
+// Short, driver-friendly status for the hero card (English · Hindi)
+const TRIP_STATUS_TEXT = {
+  ARRIVED_AT_FACTORY: 'Waiting at gate · गेट पर इंतज़ार',
+  GATE_IN_COMPLETE: 'Inside factory · फैक्ट्री के अंदर',
+  TRIP_ASSIGNED: 'Loading soon · लोडिंग जल्द',
+  LOADING_COMPLETE: 'Loaded · माल लोड',
+  BILL_GENERATED: 'Bill ready · बिल तैयार',
+  GATE_OUT_COMPLETE: 'On the way · रास्ते में',
+  IN_TRANSIT: 'On the way · रास्ते में',
+  ARRIVED_AT_CUSTOMER: 'At customer · कस्टमर पर',
+  UNLOADING_COMPLETE: 'Returning · वापसी',
+  RETURN_TO_FACTORY: 'Returning · वापसी',
+};
+
+// Auto refresh while the driver is waiting for Gate / TM / Dispatch
+const AUTO_REFRESH_MS = 30000;
 
 const isImageUri = value =>
   typeof value === 'string' &&
@@ -165,23 +195,27 @@ const DriverDashboardScreen = ({ navigation }) => {
   });
   const setExp = (k, v) => setExpense(p => ({ ...p, [k]: v }));
 
-  const fetchActiveTrip = useCallback(async ({ isRefresh = false } = {}) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoadingTrip(true);
-    }
+  // silent = background refresh (focus / auto): no spinner, no error popup
+  const fetchActiveTrip = useCallback(
+    async ({ isRefresh = false, silent = false } = {}) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else if (!silent) {
+        setLoadingTrip(true);
+      }
 
-    const res = await getMyActiveTrip();
-    if (res.success) {
-      setActiveTrip(res.data || null);
-    } else if (!isRefresh) {
-      Alert.alert('Error', res.message || 'Could not load active trip.');
-    }
+      const res = await getMyActiveTrip();
+      if (res.success) {
+        setActiveTrip(res.data || null);
+      } else if (!isRefresh && !silent) {
+        Alert.alert('Error', res.message || 'Could not load active trip.');
+      }
 
-    setLoadingTrip(false);
-    setRefreshing(false);
-  }, []);
+      setLoadingTrip(false);
+      setRefreshing(false);
+    },
+    [],
+  );
 
   const fetchProfile = useCallback(async () => {
     const res = await getProfile();
@@ -213,6 +247,18 @@ const DriverDashboardScreen = ({ navigation }) => {
     fetchActiveTrip();
   }, [fetchProfile, fetchActiveTrip]);
 
+  // Fresh data whenever the dashboard comes back into view
+  const firstFocus = React.useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false; // initial load is done by the effect above
+        return;
+      }
+      fetchActiveTrip({ silent: true });
+    }, [fetchActiveTrip]),
+  );
+
   const onRefresh = useCallback(() => {
     fetchProfile();
     fetchActiveTrip({ isRefresh: true });
@@ -226,6 +272,18 @@ const DriverDashboardScreen = ({ navigation }) => {
 
   const isCompleted = stepIndex >= STEPS.length;
   const activeStep = STEPS[Math.min(stepIndex, STEPS.length - 1)];
+
+  // Waiting on Gate / TM / Dispatch → poll quietly so the step moves on its own
+  const waitingOnOthers =
+    !!activeTrip?.id && !!activeStep?.auto && !isCompleted;
+  useEffect(() => {
+    if (!waitingOnOthers) return undefined;
+    const t = setInterval(
+      () => fetchActiveTrip({ silent: true }),
+      AUTO_REFRESH_MS,
+    );
+    return () => clearInterval(t);
+  }, [waitingOnOthers, fetchActiveTrip]);
   const progressPct = Math.round(
     (Math.min(stepIndex, STEPS.length) / STEPS.length) * 100,
   );
@@ -270,38 +328,69 @@ const DriverDashboardScreen = ({ navigation }) => {
     },
   ].filter(row => row.value);
 
-  const loadedQuantityText = activeTrip?.actualQuantity
-    ? `${activeTrip.actualQuantity} ${activeTrip.unit || ''}`.trim()
-    : activeTrip?.quantity
-    ? `${activeTrip.quantity} ${activeTrip.unit || ''}`.trim()
-    : '-';
+  // Empty string = not set yet (TM fills material / qty / location on assignment)
+  const qtyValue = activeTrip?.actualQuantity ?? activeTrip?.quantity;
+  const loadedQuantityText =
+    qtyValue !== null && qtyValue !== undefined && qtyValue !== ''
+      ? `${qtyValue} ${activeTrip?.unit || ''}`.trim()
+      : '';
 
   const materialText =
-    activeTrip?.actualMaterial || activeTrip?.materialDescription || '-';
+    activeTrip?.actualMaterial || activeTrip?.materialDescription || '';
 
-  const customerText = activeTrip?.customer?.partyName || '-';
+  const customerText = activeTrip?.customer?.partyName || '';
 
-  const locationText =
-    activeTrip?.deliveryLocation || 'No active trip assigned yet';
+  const locationText = activeTrip?.deliveryLocation || '';
+
+  const statusText = TRIP_STATUS_TEXT[activeTrip?.status] || '';
+
+  // Hero boxes: always Customer + Status; material / qty / location once set
+  const tripInfo = [
+    ['account-tie-outline', 'Customer · कस्टमर', customerText],
+    ['progress-clock', 'Status · स्थिति', statusText],
+    ['package-variant', 'Material · माल', materialText],
+    ['weight', 'Quantity · मात्रा', loadedQuantityText],
+    ['map-marker-outline', 'Location · जगह', locationText],
+  ].filter(([, , value]) => value);
+  const awaitingAssignment = !!activeTrip?.id && !materialText && !locationText;
+
+  const firstName = String(driverName).trim().split(/\s+/)[0] || 'Driver';
+  const todayText = new Date().toLocaleDateString([], {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  });
 
   const waitingText = useMemo(() => {
-    if (!activeStep?.auto || isCompleted) return '';
+    if (!activeStep?.auto || isCompleted) return null;
     if (activeTrip?.status === 'ARRIVED_AT_FACTORY') {
-      return 'Waiting at gate – Gate Security will mark Gate-In.';
+      return {
+        en: 'Waiting at gate – Gate Security will mark Gate-In.',
+        hi: 'गेट पर रुकें – गार्ड गेट-इन करेगा।',
+      };
     }
     if (
       activeTrip?.status === 'GATE_IN_COMPLETE' ||
       activeTrip?.status === 'TRIP_ASSIGNED'
     ) {
-      return 'Inside factory – Dispatch Manager will complete material loading.';
+      return {
+        en: 'Inside factory – Dispatch Manager will complete material loading.',
+        hi: 'फैक्ट्री के अंदर – डिस्पैच मैनेजर माल लोड करवाएगा।',
+      };
     }
     if (
       activeTrip?.status === 'LOADING_COMPLETE' ||
       activeTrip?.status === 'BILL_GENERATED'
     ) {
-      return 'Loaded ✔ – Waiting for Bill / Gate-Out exit clearance.';
+      return {
+        en: 'Loaded ✔ – Waiting for Bill / Gate-Out exit clearance.',
+        hi: 'माल लोड ✔ – बिल और गेट-आउट का इंतज़ार करें।',
+      };
     }
-    return 'Waiting for next step clearance.';
+    return {
+      en: 'Waiting for next step clearance.',
+      hi: 'अगले स्टेप का इंतज़ार करें।',
+    };
   }, [activeStep, isCompleted, activeTrip?.status]);
 
   const handleArrivedAtFactory = async (photoUrl = null) => {
@@ -615,176 +704,314 @@ const DriverDashboardScreen = ({ navigation }) => {
           />
         }
       >
-        {/* Vehicle & Trip Banner Card */}
+        {/* Greeting */}
+        <View style={styles.greetRow}>
+          <View style={styles.flex1}>
+            <Text style={styles.greetHi} numberOfLines={1}>
+              Namaste, {firstName} 👋
+            </Text>
+            <Text style={styles.greetSub} numberOfLines={1}>
+              नमस्ते · {todayText}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.tripStatePill,
+              activeTrip?.id ? styles.tripStateOn : styles.tripStateOff,
+            ]}
+          >
+            <View
+              style={[
+                styles.tripStateDot,
+                {
+                  backgroundColor: activeTrip?.id
+                    ? Colors.success
+                    : Colors.textMuted,
+                },
+              ]}
+            />
+            <View>
+              <Text
+                style={[
+                  styles.tripStateText,
+                  {
+                    color: activeTrip?.id
+                      ? Colors.success
+                      : Colors.textSecondary,
+                  },
+                ]}
+              >
+                {activeTrip?.id ? 'On Trip' : 'No Trip'}
+              </Text>
+              <Text style={styles.tripStateHi}>
+                {activeTrip?.id ? 'ट्रिप पर' : 'खाली'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Vehicle & Trip hero */}
         <LinearGradient
-          colors={Colors.gradients.purple}
+          colors={Colors.gradients.brand}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.heroCard}
         >
           <View style={styles.heroTopRow}>
-            <View style={styles.vehicleBadge}>
+            <View style={styles.heroTruck}>
               <MaterialCommunityIcons
-                name="truck-outline"
-                size={18}
-                color={Colors.textInverse}
+                name="truck-fast-outline"
+                size={26}
+                color={Colors.white}
               />
-              <Text style={styles.vehicleText} numberOfLines={1}>
+            </View>
+            <View style={styles.flex1}>
+              <Text style={styles.heroLabel}>My Vehicle · मेरी गाड़ी</Text>
+              <Text style={styles.heroVehicle} numberOfLines={1}>
                 {vehicleNumber}
               </Text>
+              {vehicleMeta ? (
+                <Text style={styles.heroMeta} numberOfLines={1}>
+                  {vehicleMeta}
+                </Text>
+              ) : null}
             </View>
-            {activeTrip?.id ? (
-              <View style={styles.loadPill}>
-                <MaterialCommunityIcons
-                  name="weight"
-                  size={14}
-                  color={Colors.primary}
-                />
-                <Text style={styles.loadPillText} numberOfLines={1}>
-                  {loadedQuantityText}
+            {activeTrip?.tripNumber ? (
+              <View style={styles.tripNoPill}>
+                <Text style={styles.tripNoText} numberOfLines={1}>
+                  {activeTrip.tripNumber}
                 </Text>
               </View>
             ) : null}
           </View>
 
-          {vehicleMeta ? (
-            <View style={[styles.heroRow, styles.vehicleMetaRow]}>
-              <MaterialCommunityIcons
-                name="truck"
-                size={16}
-                color={Colors.textInverse}
-              />
-              <Text style={styles.heroMaterial} numberOfLines={1}>
-                {vehicleMeta}
-              </Text>
-            </View>
-          ) : null}
-
           {activeTrip?.id ? (
-            <View style={styles.heroRow}>
+            <>
+              <View style={styles.infoGrid}>
+                {tripInfo.map(([icon, label, value], idx) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.infoBox,
+                      // odd last box spans the full row
+                      idx === tripInfo.length - 1 &&
+                        tripInfo.length % 2 === 1 &&
+                        styles.infoBoxFull,
+                    ]}
+                  >
+                    <View style={styles.infoLabelRow}>
+                      <MaterialCommunityIcons
+                        name={icon}
+                        size={13}
+                        color="rgba(255,255,255,0.75)"
+                      />
+                      <Text style={styles.infoLabel} numberOfLines={1}>
+                        {label}
+                      </Text>
+                    </View>
+                    <Text style={styles.infoValue} numberOfLines={2}>
+                      {value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              {awaitingAssignment ? (
+                <View style={styles.pendingNote}>
+                  <MaterialCommunityIcons
+                    name="clipboard-clock-outline"
+                    size={16}
+                    color={Colors.gold}
+                  />
+                  <Text style={styles.pendingNoteText}>
+                    Material & location will show once the Transport Manager
+                    assigns the trip.{'\n'}
+                    <Text style={styles.noTripHi}>
+                      ट्रांसपोर्ट मैनेजर असाइन करेगा तब माल और जगह दिखेगी।
+                    </Text>
+                  </Text>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <View style={styles.noTripBox}>
               <MaterialCommunityIcons
-                name="package-variant"
-                size={16}
-                color={Colors.textInverse}
+                name="information-outline"
+                size={18}
+                color={Colors.white}
               />
-              <Text style={styles.heroMaterial} numberOfLines={1}>
-                {materialText} • {customerText}
+              <Text style={styles.noTripText}>
+                No active trip right now. Reach the factory and tap the button
+                below.{'\n'}
+                <Text style={styles.noTripHi}>
+                  अभी कोई ट्रिप नहीं – फैक्ट्री पहुँचकर नीचे बटन दबाएँ।
+                </Text>
               </Text>
             </View>
-          ) : null}
-
-          {activeTrip?.id ? (
-            <View style={styles.locationRow}>
-              <MaterialCommunityIcons
-                name="map-marker-outline"
-                size={15}
-                color={Colors.textInverse}
-              />
-              <Text style={styles.tripLoc} numberOfLines={1}>
-                {activeTrip?.tripNumber ? `${activeTrip.tripNumber} • ` : ''}
-                {locationText}
-              </Text>
-            </View>
-          ) : null}
+          )}
         </LinearGradient>
 
-        {/* Active Step Action Card */}
+        {/* What to do now */}
         <View style={styles.actionCard}>
           <View style={styles.actionTopRow}>
-            <View style={styles.stepPill}>
-              <MaterialCommunityIcons
-                name="progress-check"
-                size={14}
-                color={Colors.primary}
-              />
-              <Text style={styles.stepCounter}>
-                Step {Math.min(stepIndex + 1, STEPS.length)} / {STEPS.length}
-              </Text>
-            </View>
-            <Text style={styles.progressPctText}>{progressPct}% Done</Text>
+            <Text style={styles.sectionKicker}>
+              WHAT TO DO NOW · अभी क्या करें
+            </Text>
+            <Text style={styles.progressPctText}>{progressPct}%</Text>
           </View>
 
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+          {/* Segmented progress: one bar per step */}
+          <View style={styles.segRow}>
+            {STEPS.map((st, idx) => (
+              <View
+                key={st.key}
+                style={[
+                  styles.seg,
+                  idx < stepIndex
+                    ? styles.segDone
+                    : idx === stepIndex && !isCompleted
+                    ? styles.segCurrent
+                    : null,
+                ]}
+              />
+            ))}
           </View>
+          <Text style={styles.stepCounter}>
+            Step {Math.min(stepIndex + 1, STEPS.length)} of {STEPS.length} ·
+            स्टेप {Math.min(stepIndex + 1, STEPS.length)}/{STEPS.length}
+          </Text>
 
           {loadingTrip ? (
             <View style={styles.loaderRow}>
               <ActivityIndicator size="small" color={Colors.primary} />
-              <Text style={styles.loaderText}>Loading active trip...</Text>
+              <Text style={styles.loaderText}>
+                Loading active trip... · ट्रिप लोड हो रही है
+              </Text>
+            </View>
+          ) : isCompleted ? (
+            <View style={styles.doneBox}>
+              <View style={styles.doneIcon}>
+                <MaterialCommunityIcons
+                  name="check-decagram"
+                  size={34}
+                  color={Colors.success}
+                />
+              </View>
+              <Text style={styles.doneTitle}>Trip cycle completed</Text>
+              <Text style={styles.doneHi}>ट्रिप पूरी हो गई – शाबाश! 🎉</Text>
             </View>
           ) : (
             <>
-              <Text style={styles.currentTitle}>
-                {isCompleted ? 'Trip cycle completed' : activeStep.sub}
-              </Text>
+              <View style={styles.nowRow}>
+                <View
+                  style={[
+                    styles.nowIcon,
+                    activeStep.auto && styles.nowIconWait,
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name={activeStep.auto ? 'timer-sand' : activeStep.icon}
+                    size={28}
+                    color={activeStep.auto ? Colors.warning : Colors.primary}
+                  />
+                </View>
+                <View style={styles.flex1}>
+                  <Text style={styles.nowTitle}>{activeStep.label}</Text>
+                  <Text style={styles.nowTitleHi}>{activeStep.labelHi}</Text>
+                </View>
+              </View>
 
-              {!isCompleted && activeStep.auto && (
+              <Text style={styles.currentTitle}>{activeStep.sub}</Text>
+              <Text style={styles.currentHi}>{activeStep.subHi}</Text>
+
+              {activeStep.auto ? (
                 <View style={styles.waitBox}>
                   <MaterialCommunityIcons
-                    name="timer-sand"
+                    name="clock-outline"
                     size={20}
                     color={Colors.warning}
                   />
-                  <Text style={styles.waitText}>{waitingText}</Text>
+                  <View style={styles.flex1}>
+                    <Text style={styles.waitText}>{waitingText?.en}</Text>
+                    <Text style={styles.waitHi}>{waitingText?.hi}</Text>
+                  </View>
                 </View>
-              )}
-
-              {!isCompleted && !activeStep.auto && (
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  disabled={submitting}
-                  onPress={handleMainButton}
-                  style={styles.bigBtnWrap}
-                >
-                  <LinearGradient
-                    colors={Colors.gradients.green}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.bigBtn}
-                  >
-                    <View style={styles.btnIconCircle}>
-                      {submitting ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={Colors.textInverse}
-                        />
-                      ) : (
-                        <MaterialCommunityIcons
-                          name={activeStep.icon}
-                          size={22}
-                          color={Colors.textInverse}
-                        />
-                      )}
+              ) : (
+                <>
+                  {activeStep.needPhoto ? (
+                    <View style={styles.photoChip}>
+                      <MaterialCommunityIcons
+                        name="camera-outline"
+                        size={14}
+                        color={Colors.accent}
+                      />
+                      <Text style={styles.photoChipText}>
+                        Photo required · फोटो ज़रूरी
+                      </Text>
                     </View>
-                    <Text style={styles.bigBtnText} numberOfLines={1}>
-                      {submitting ? 'Updating...' : activeStep.label}
-                    </Text>
-                    <MaterialCommunityIcons
-                      name="arrow-right-circle-outline"
-                      size={22}
-                      color={Colors.textInverse}
-                    />
-                  </LinearGradient>
-                </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={submitting}
+                    onPress={handleMainButton}
+                    style={[styles.bigBtnWrap, submitting && styles.dim]}
+                  >
+                    <LinearGradient
+                      colors={Colors.gradients.green}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.bigBtn}
+                    >
+                      <View style={styles.btnIconCircle}>
+                        {submitting ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={Colors.textInverse}
+                          />
+                        ) : (
+                          <MaterialCommunityIcons
+                            name={activeStep.icon}
+                            size={24}
+                            color={Colors.textInverse}
+                          />
+                        )}
+                      </View>
+                      <View style={styles.flex1}>
+                        <Text style={styles.bigBtnText} numberOfLines={1}>
+                          {submitting ? 'Updating...' : activeStep.label}
+                        </Text>
+                        <Text style={styles.bigBtnHi} numberOfLines={1}>
+                          {submitting
+                            ? 'अपडेट हो रहा है...'
+                            : `${activeStep.labelHi} – यहाँ दबाएँ`}
+                        </Text>
+                      </View>
+                      <MaterialCommunityIcons
+                        name="chevron-right"
+                        size={28}
+                        color={Colors.textInverse}
+                      />
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </>
               )}
             </>
           )}
         </View>
 
-        {/* Trip Expenses Card - visible only after Gate Out (exit) */}
+        {/* Trip Expenses - visible only after Gate Out (exit) */}
         {activeTrip?.id && stepIndex >= 3 ? (
           <View style={styles.listCard}>
             <View style={styles.expenseHeaderRow}>
-              <View style={styles.expenseTitleGroup}>
+              <View style={styles.cardIcon}>
                 <MaterialCommunityIcons
                   name="cash-multiple"
                   size={18}
                   color={Colors.primary}
                 />
-                <Text style={styles.listHeading} numberOfLines={1}>
-                  Trip Expenses · {money(expenseTotal)}
-                </Text>
+              </View>
+              <View style={styles.flex1}>
+                <Text style={styles.listHeading}>Trip Expenses · खर्चे</Text>
+                <Text style={styles.expenseTotal}>{money(expenseTotal)}</Text>
               </View>
               <TouchableOpacity
                 onPress={openExpense}
@@ -796,7 +1023,7 @@ const DriverDashboardScreen = ({ navigation }) => {
                   size={16}
                   color={Colors.textInverse}
                 />
-                <Text style={styles.expenseAddText}>Add</Text>
+                <Text style={styles.expenseAddText}>Add · जोड़ें</Text>
               </TouchableOpacity>
             </View>
             {expenses.length ? (
@@ -808,11 +1035,13 @@ const DriverDashboardScreen = ({ navigation }) => {
                     idx !== expenses.length - 1 && styles.rowBorder,
                   ]}
                 >
-                  <MaterialCommunityIcons
-                    name={e.receiptPhoto ? 'receipt' : 'cash'}
-                    size={18}
-                    color={Colors.textSecondary}
-                  />
+                  <View style={styles.expenseIcon}>
+                    <MaterialCommunityIcons
+                      name={e.receiptPhoto ? 'receipt' : 'cash'}
+                      size={16}
+                      color={Colors.textSecondary}
+                    />
+                  </View>
                   <Text style={styles.expenseDesc} numberOfLines={1}>
                     {e.description}
                   </Text>
@@ -821,113 +1050,126 @@ const DriverDashboardScreen = ({ navigation }) => {
               ))
             ) : (
               <Text style={styles.expenseEmpty}>
-                No expenses yet. Add toll, diesel, food, etc.
+                No expenses yet. Add toll, diesel, food, etc.{'\n'}
+                अभी कोई खर्चा नहीं – टोल, डीज़ल, खाना आदि जोड़ें।
               </Text>
             )}
           </View>
         ) : null}
 
-        {/* Trip Steps Checklist Card */}
+        {/* Trip workflow timeline */}
         <View style={styles.listCard}>
           <View style={styles.listHeaderRow}>
-            <MaterialCommunityIcons
-              name="format-list-checks"
-              size={18}
-              color={Colors.primary}
-            />
-            <Text style={styles.listHeading}>Trip Workflow</Text>
+            <View style={styles.cardIcon}>
+              <MaterialCommunityIcons
+                name="map-marker-path"
+                size={18}
+                color={Colors.primary}
+              />
+            </View>
+            <Text style={styles.listHeading}>
+              Trip Workflow · ट्रिप के स्टेप
+            </Text>
           </View>
 
           {STEPS.map((item, idx) => {
             const done = idx < stepIndex;
             const current = idx === stepIndex && !isCompleted;
+            const last = idx === STEPS.length - 1;
 
             return (
-              <View
-                key={item.key}
-                style={[
-                  styles.stepRow,
-                  idx !== STEPS.length - 1 && styles.rowBorder,
-                  current && styles.currentRowBg,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.stepIconBox,
-                    done
-                      ? styles.iconDone
-                      : current
-                      ? styles.iconCurrent
-                      : styles.iconPending,
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={done ? 'check-bold' : item.icon}
-                    size={20}
-                    color={
-                      done
-                        ? Colors.success
-                        : current
-                        ? Colors.primary
-                        : Colors.textMuted
-                    }
-                  />
-                </View>
-
-                <View style={styles.stepTextBox}>
-                  <Text style={styles.stepTitle} numberOfLines={1}>
-                    {item.label}
-                  </Text>
-                  <Text style={styles.stepStatus} numberOfLines={2}>
-                    {item.sub}
-                  </Text>
-                </View>
-
-                <View
-                  style={[
-                    styles.statusTag,
-                    done
-                      ? styles.tagDone
-                      : current
-                      ? styles.tagCurrent
-                      : styles.tagPending,
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={
-                      done
-                        ? 'check-circle-outline'
-                        : current
-                        ? 'play-circle-outline'
-                        : 'clock-outline'
-                    }
-                    size={12}
-                    color={
-                      done
-                        ? Colors.success
-                        : current
-                        ? Colors.textInverse
-                        : Colors.textMuted
-                    }
-                  />
-                  <Text
+              <View key={item.key} style={styles.tlRow}>
+                {/* dot + connecting line */}
+                <View style={styles.tlCol}>
+                  <View
                     style={[
-                      styles.statusTagText,
+                      styles.tlDot,
                       done
-                        ? styles.tagDoneText
+                        ? styles.tlDotDone
                         : current
-                        ? styles.tagCurrentText
-                        : styles.tagPendingText,
+                        ? styles.tlDotCurrent
+                        : styles.tlDotPending,
                     ]}
                   >
-                    {done
-                      ? 'Done'
-                      : current
-                      ? item.auto
-                        ? 'Waiting'
-                        : 'Active'
-                      : 'Pending'}
-                  </Text>
+                    <MaterialCommunityIcons
+                      name={done ? 'check-bold' : item.icon}
+                      size={done ? 16 : 18}
+                      color={
+                        done
+                          ? Colors.white
+                          : current
+                          ? Colors.primary
+                          : Colors.textMuted
+                      }
+                    />
+                  </View>
+                  {!last ? (
+                    <View style={[styles.tlLine, done && styles.tlLineDone]} />
+                  ) : null}
+                </View>
+
+                <View
+                  style={[
+                    styles.tlBody,
+                    current && styles.tlBodyCurrent,
+                    last && styles.tlBodyLast,
+                  ]}
+                >
+                  <View style={styles.tlHead}>
+                    <View style={styles.flex1}>
+                      <Text
+                        style={[
+                          styles.stepTitle,
+                          !done && !current && styles.stepTitlePending,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text style={styles.stepHi} numberOfLines={1}>
+                        {item.labelHi}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusTag,
+                        done
+                          ? styles.tagDone
+                          : current
+                          ? styles.tagCurrent
+                          : styles.tagPending,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusTagText,
+                          done
+                            ? styles.tagDoneText
+                            : current
+                            ? styles.tagCurrentText
+                            : styles.tagPendingText,
+                        ]}
+                      >
+                        {done
+                          ? 'Done · पूरा'
+                          : current
+                          ? item.auto
+                            ? 'Waiting · रुकें'
+                            : 'Now · अभी'
+                          : 'Pending · बाकी'}
+                      </Text>
+                    </View>
+                  </View>
+                  {current || !done ? (
+                    <>
+                      <Text style={styles.stepStatus} numberOfLines={2}>
+                        {item.sub}
+                      </Text>
+                      <Text style={styles.stepStatusHi} numberOfLines={2}>
+                        {item.subHi}
+                      </Text>
+                    </>
+                  ) : null}
                 </View>
               </View>
             );
@@ -1118,382 +1360,6 @@ const styles = StyleSheet.create({
     zIndex: 10,
     elevation: 4,
   },
-  scrollContent: {
-    padding: 14,
-    paddingBottom: 96,
-  },
-  scrollContentCompact: {
-    padding: 11,
-    paddingBottom: 96,
-  },
-  heroCard: {
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 14,
-    elevation: 4,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 8,
-  },
-  vehicleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-    gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  vehicleText: {
-    fontSize: 16.5,
-    fontWeight: '800',
-    color: Colors.textInverse,
-  },
-  loadPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 0,
-    gap: 4,
-    backgroundColor: Colors.white,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  loadPillText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.primary,
-  },
-  heroRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  vehicleMetaRow: {
-    marginBottom: 6,
-  },
-  heroMaterial: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textInverse,
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 6,
-  },
-  tripLoc: {
-    flex: 1,
-    fontSize: 12.5,
-    color: Colors.textInverse,
-    opacity: 0.92,
-  },
-  actionCard: {
-    backgroundColor: Colors.cardColor,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: Colors.neutral.border,
-    elevation: 2,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 5,
-  },
-  actionTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 8,
-  },
-  stepPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  stepCounter: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.primary,
-  },
-  progressPctText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  progressTrack: {
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: Colors.cardColorLight,
-    overflow: 'hidden',
-    marginBottom: 12,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 999,
-    backgroundColor: Colors.primary,
-  },
-  loaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-  },
-  loaderText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  currentTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: Colors.TitleColor,
-    marginBottom: 14,
-    lineHeight: 20,
-  },
-  bigBtnWrap: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    elevation: 3,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.14,
-    shadowRadius: 6,
-  },
-  bigBtn: {
-    minHeight: 56,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  btnIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  bigBtnText: {
-    flex: 1,
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: Colors.textInverse,
-  },
-  listCard: {
-    backgroundColor: Colors.cardColor,
-    borderRadius: 18,
-    paddingVertical: 12,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: Colors.neutral.border,
-    elevation: 2,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  listHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    marginBottom: 6,
-  },
-  expenseHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 14,
-    marginBottom: 6,
-  },
-  expenseTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    gap: 8,
-  },
-  listHeading: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: Colors.TitleColor,
-    flexShrink: 1,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 11,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    gap: 11,
-  },
-  detailIconBox: {
-    backgroundColor: Colors.primaryBg,
-  },
-  detailLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    letterSpacing: 0.3,
-  },
-  detailValue: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: Colors.TitleColor,
-    marginTop: 2,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral.border,
-  },
-  currentRowBg: {
-    backgroundColor: Colors.primaryBg,
-  },
-  stepIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  iconDone: {
-    backgroundColor: Colors.successBg,
-  },
-  iconCurrent: {
-    backgroundColor: Colors.primaryLight,
-  },
-  iconPending: {
-    backgroundColor: Colors.cardColorLight,
-  },
-  stepTextBox: {
-    flex: 1,
-  },
-  stepTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.TitleColor,
-  },
-  stepStatus: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  statusTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 0,
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  tagDone: {
-    backgroundColor: Colors.successBg,
-  },
-  tagCurrent: {
-    backgroundColor: Colors.primary,
-  },
-  tagPending: {
-    backgroundColor: Colors.cardColorLight,
-  },
-  statusTagText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  tagDoneText: {
-    color: Colors.success,
-  },
-  tagCurrentText: {
-    color: Colors.textInverse,
-  },
-  tagPendingText: {
-    color: Colors.textMuted,
-  },
-  waitBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: Colors.warningBg,
-    borderRadius: 14,
-    padding: 14,
-  },
-  waitText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.TitleColor,
-    lineHeight: 18,
-  },
-  expenseAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 0,
-    gap: 4,
-    backgroundColor: Colors.primary,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  expenseAddText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.textInverse,
-  },
-  expenseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  expenseDesc: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.TitleColor,
-  },
-  expenseAmt: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: Colors.primary,
-    flexShrink: 0,
-  },
-  expenseEmpty: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
   receiptBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1618,6 +1484,467 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textSecondary,
   },
+  scrollContent: {
+    padding: 14,
+    paddingBottom: 24,
+  },
+  scrollContentCompact: {
+    padding: 10,
+    paddingBottom: 24,
+  },
+  flex1: { flex: 1 },
+  dim: { opacity: 0.7 },
+
+  // greeting
+  greetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  greetHi: { fontSize: 19, fontWeight: '800', color: Colors.TitleColor },
+  greetSub: { fontSize: 12.5, color: Colors.textSecondary, marginTop: 2 },
+  tripStatePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  tripStateOn: { backgroundColor: Colors.successBg },
+  tripStateOff: {
+    backgroundColor: Colors.cardColor,
+    borderWidth: 1,
+    borderColor: Colors.neutral.border,
+  },
+  tripStateDot: { width: 8, height: 8, borderRadius: 4 },
+  tripStateText: { fontSize: 12, fontWeight: '800' },
+  tripStateHi: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+
+  // hero
+  heroCard: {
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 14,
+    elevation: 5,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+  },
+  heroTopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroTruck: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.7)',
+  },
+  heroVehicle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: Colors.white,
+    letterSpacing: 0.5,
+    marginTop: 1,
+  },
+  heroMeta: { fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  tripNoPill: {
+    maxWidth: 120,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: Colors.gold || '#FBBF24',
+  },
+  tripNoText: { fontSize: 11.5, fontWeight: '800', color: Colors.TitleColor },
+  infoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    rowGap: 8,
+  },
+  infoBox: {
+    width: '48.8%',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  infoBoxFull: { width: '100%' },
+  pendingNote: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(251,191,36,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(251,191,36,0.35)',
+  },
+  pendingNoteText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.white,
+    lineHeight: 18,
+  },
+  infoLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  infoLabel: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.75)',
+  },
+  infoValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.white,
+    marginTop: 4,
+  },
+  noTripBox: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  noTripText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.white,
+    lineHeight: 19,
+  },
+  noTripHi: { fontWeight: '700', color: Colors.gold || '#FBBF24' },
+
+  // what to do now
+  actionCard: {
+    backgroundColor: Colors.cardColor,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.neutral.border,
+    elevation: 2,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+  },
+  actionTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sectionKicker: {
+    flexShrink: 1,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: Colors.accent,
+    letterSpacing: 0.4,
+  },
+  progressPctText: { fontSize: 15, fontWeight: '800', color: Colors.primary },
+  segRow: { flexDirection: 'row', gap: 5, marginTop: 10 },
+  seg: {
+    flex: 1,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Colors.neutral.border,
+  },
+  segDone: { backgroundColor: Colors.success },
+  segCurrent: { backgroundColor: Colors.warning },
+  stepCounter: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginTop: 6,
+  },
+  loaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 18,
+  },
+  loaderText: { fontSize: 13, color: Colors.textSecondary },
+  nowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 14,
+  },
+  nowIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nowIconWait: { backgroundColor: Colors.warningBg },
+  nowTitle: { fontSize: 18, fontWeight: '800', color: Colors.TitleColor },
+  nowTitleHi: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.accent,
+    marginTop: 1,
+  },
+  currentTitle: {
+    fontSize: 13.5,
+    color: Colors.textSecondary,
+    marginTop: 12,
+    lineHeight: 19,
+  },
+  currentHi: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Colors.SecondTitleColor,
+    marginTop: 2,
+    marginBottom: 14,
+    lineHeight: 19,
+  },
+  waitBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.warningBg,
+    borderRadius: 14,
+    padding: 14,
+  },
+  waitText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.TitleColor,
+    lineHeight: 18,
+  },
+  waitHi: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.warning,
+    marginTop: 2,
+  },
+  photoChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryBg,
+    marginBottom: 10,
+  },
+  photoChipText: { fontSize: 12, fontWeight: '700', color: Colors.accent },
+  bigBtnWrap: {
+    borderRadius: 18,
+    overflow: 'hidden',
+    elevation: 4,
+    shadowColor: Colors.success,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  bigBtn: {
+    minHeight: 66,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  btnIconCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bigBtnText: { fontSize: 16, fontWeight: '800', color: Colors.textInverse },
+  bigBtnHi: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textInverse,
+    opacity: 0.92,
+    marginTop: 1,
+  },
+  doneBox: { alignItems: 'center', paddingVertical: 16 },
+  doneIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.successBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  doneTitle: { fontSize: 17, fontWeight: '800', color: Colors.TitleColor },
+  doneHi: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.success,
+    marginTop: 2,
+  },
+
+  // cards
+  listCard: {
+    backgroundColor: Colors.cardColor,
+    borderRadius: 20,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.neutral.border,
+  },
+  listHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  cardIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listHeading: {
+    flexShrink: 1,
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.TitleColor,
+  },
+  rowBorder: { borderBottomWidth: 1, borderBottomColor: Colors.neutral.border },
+
+  // expenses
+  expenseHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  expenseTotal: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: Colors.primary,
+    marginTop: 1,
+  },
+  expenseAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: Colors.primary,
+  },
+  expenseAddText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.textInverse,
+  },
+  expenseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  expenseIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: Colors.cardColorLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expenseDesc: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: Colors.TitleColor,
+  },
+  expenseAmt: { fontSize: 14, fontWeight: '800', color: Colors.TitleColor },
+  expenseEmpty: {
+    fontSize: 12.5,
+    color: Colors.textSecondary,
+    lineHeight: 19,
+    paddingVertical: 6,
+  },
+
+  // timeline
+  tlRow: { flexDirection: 'row', gap: 12 },
+  tlCol: { alignItems: 'center', width: 36 },
+  tlDot: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+  },
+  tlDotDone: { backgroundColor: Colors.success, borderColor: Colors.success },
+  tlDotCurrent: {
+    backgroundColor: Colors.primaryLight,
+    borderColor: Colors.primary,
+  },
+  tlDotPending: {
+    backgroundColor: Colors.cardColorLight,
+    borderColor: Colors.neutral.border,
+  },
+  tlLine: {
+    flex: 1,
+    width: 2,
+    minHeight: 14,
+    backgroundColor: Colors.neutral.border,
+    marginVertical: 2,
+  },
+  tlLineDone: { backgroundColor: Colors.success },
+  tlBody: { flex: 1, paddingBottom: 14 },
+  tlBodyCurrent: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: 14,
+    padding: 10,
+    marginBottom: 10,
+  },
+  tlBodyLast: { paddingBottom: 0 },
+  tlHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  stepTitle: { fontSize: 14.5, fontWeight: '800', color: Colors.TitleColor },
+  stepTitlePending: { color: Colors.textSecondary },
+  stepHi: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.accent,
+    marginTop: 1,
+  },
+  stepStatus: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 4,
+    lineHeight: 16,
+  },
+  stepStatusHi: { fontSize: 12, color: Colors.textSecondary, lineHeight: 16 },
+  statusTag: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20 },
+  tagDone: { backgroundColor: Colors.successBg },
+  tagCurrent: { backgroundColor: Colors.primary },
+  tagPending: { backgroundColor: Colors.cardColorLight },
+  statusTagText: { fontSize: 11, fontWeight: '800' },
+  tagDoneText: { color: Colors.success },
+  tagCurrentText: { color: Colors.textInverse },
+  tagPendingText: { color: Colors.textMuted },
 });
 
 export default DriverDashboardScreen;

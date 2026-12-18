@@ -1,22 +1,19 @@
 // Dispatch Manager – Material Loading (real /trips API)
 // TRIP_ASSIGNED (waiting) → start-loading (LOADING_STARTED log) → loading-complete → Accounts bill
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
 
 import colors from '../../../../themes/colors';
 import { useNow } from '../../../../hooks/useWorkflow';
-import { FLOWS, minsSince, fmtDur, fmtTime, toast } from '../../../../utils/workflow';
+import { FLOWS, minsSince, fmtTime, toast } from '../../../../utils/workflow';
 import { SubShell } from '../../../../components/Workflow/Shells';
-import { SectionCard, SlaBar, Pill, EmptyState, Sheet, Field, ChipSelect, PrimaryButton, GhostButton, InfoNote } from '../../../../components/Workflow/WorkflowUI';
-import { startTripLoading, completeTripLoading, acknowledgeTripDelay, updateDispatchDetails } from '../../../../api/trips';
-import { getUnits } from '../../../../api/masters';
+import { SectionCard, SlaBar, Pill, EmptyState, Sheet, Field, PrimaryButton, InfoNote } from '../../../../components/Workflow/WorkflowUI';
+import { acknowledgeTripDelay } from '../../../../api/trips';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import { getTripStatusLabel } from '../../../../utils/trip';
 import {
-  askForPhoto,
-  uploadGatePhoto,
   tripVehicleNumber,
   tripDriverName,
   tripCompanyName,
@@ -63,33 +60,26 @@ const toRow = trip => {
   };
 };
 
-const MaterialLoadingScreen = ({ navigation }) => {
+const MaterialLoadingScreen = ({ navigation, route }) => {
   const now = useNow();
-  const [tab, setTab] = useState('waiting');
+  const [tab, setTab] = useState(route?.params?.tab || 'waiting');
+  // Loading Details sends the user back to a tab (`at` re-triggers same tab)
+  useEffect(() => {
+    if (route?.params?.tab) setTab(route.params.tab);
+  }, [route?.params?.tab, route?.params?.at]);
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
-  const [units, setUnits] = useState([]); // Unit master se – no default
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [selId, setSelId] = useState(null);
   const [ackFor, setAckFor] = useState(null);
   const [ackReason, setAckReason] = useState('');
-  const [form, setForm] = useState({ material: '', qty: '', unit: '', remarks: '', photo: '' });
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
-  const [editing, setEditing] = useState(false);
-  const [edit, setEdit] = useState({ material: '', qty: '', unit: '', remarks: '' });
-  const setE = (k, v) => setEdit(p => ({ ...p, [k]: v }));
 
   const load = useCallback(async () => {
-    const [assigned, done, unitRes] = await Promise.all([
+    const [assigned, done] = await Promise.all([
       fetchTripsByStatus(['TRIP_ASSIGNED']),
       fetchTripsByStatus(DONE_STATUSES),
-      getUnits(),
     ]);
     setRows([...assigned, ...done].map(toRow));
-    if (unitRes.success && Array.isArray(unitRes.data)) {
-      setUnits(unitRes.data);
-    }
     setLoading(false);
   }, []);
 
@@ -112,66 +102,10 @@ const MaterialLoadingScreen = ({ navigation }) => {
     };
   }, [rows, search]);
 
-  const sel = selId ? rows.find(v => v.id === selId) : null;
   const list = groups[tab];
 
-  const open = v => {
-    setForm({
-      material: v.loadedMaterial || v.material || '',
-      qty: String(v.loadedQty || v.qty || ''),
-      unit: v.unit || '',
-      remarks: '',
-      photo: '',
-    });
-    setEditing(false);
-    setSelId(v.id);
-  };
-
-  // Dispatch edits details given by TM (e.g. 500 KG → 300 KG). Customer & location are locked.
-  const startEdit = () => {
-    setEdit({ material: sel.material || '', qty: String(sel.qty ?? ''), unit: sel.unit || '', remarks: '' });
-    setEditing(true);
-  };
-
-  const saveEdit = async () => {
-    if (submitting) return;
-    const qty = parseFloat(edit.qty);
-    if (!edit.material.trim()) return toast('Material cannot be empty');
-    if (!(qty > 0)) return toast('Enter a valid quantity');
-    if (!edit.unit) return toast('Select unit');
-
-    const payload = { tripId: sel.id };
-    if (edit.material.trim() !== (sel.material || '')) payload.materialDescription = edit.material.trim();
-    if (qty !== Number(sel.qty)) payload.quantity = qty;
-    if (edit.unit !== sel.unit) payload.unit = edit.unit;
-    if (Object.keys(payload).length === 1) {
-      setEditing(false);
-      return toast('No changes');
-    }
-    if (edit.remarks.trim()) payload.remark = edit.remarks.trim();
-
-    setSubmitting(true);
-    const res = await updateDispatchDetails(payload);
-    setSubmitting(false);
-    if (!res.success) return toast(res.message || 'Could not update details');
-
-    // keep the "actual loaded" form in sync with the new values
-    setForm(p => ({ ...p, material: edit.material.trim(), qty: String(qty), unit: edit.unit }));
-    setEditing(false);
-    toast('Details updated – Transport Manager notified');
-    load();
-  };
-
-  const onStart = async () => {
-    if (submitting) return;
-    setSubmitting(true);
-    const res = await startTripLoading({ tripId: sel.id });
-    setSubmitting(false);
-    if (!res.success) return toast(res.message || 'Could not start loading');
-    toast(`Loading started – ${sel.no}`);
-    await load();
-    setTab('loading');
-  };
+  // Details / start / complete loading is a full screen
+  const open = v => navigation.navigate('LoadingDetails', { row: v });
 
   const openAck = v => {
     setAckReason('');
@@ -189,54 +123,6 @@ const MaterialLoadingScreen = ({ navigation }) => {
     setAckFor(null);
     load();
   };
-
-  const onComplete = async () => {
-    if (submitting) return;
-    const qty = parseFloat(form.qty);
-    if (!form.material.trim()) return toast('Enter actual loaded material');
-    if (!(qty > 0)) return toast('Enter actual loaded quantity');
-    if (!form.unit) return toast('Select unit');
-
-    setSubmitting(true);
-    try {
-      // Photo is optional – upload only if attached
-      let photoUrl = null;
-      if (form.photo) {
-        photoUrl = await uploadGatePhoto(form.photo);
-        if (!photoUrl) return toast('Photo upload failed. Try again or remove photo.');
-      }
-
-      const res = await completeTripLoading({
-        tripId: sel.id,
-        actualMaterial: form.material.trim(),
-        actualQuantity: qty,
-        unit: form.unit,
-        ...(photoUrl ? { loadingPhoto: photoUrl } : {}),
-        ...(form.remarks.trim() ? { loadingRemark: form.remarks.trim() } : {}),
-      });
-      if (!res.success) return toast(res.message || 'Could not complete loading');
-
-      toast('Loading complete – sent to Accounts');
-      setSelId(null);
-      await load();
-      setTab('done');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const pickPhoto = async () => {
-    const uri = await askForPhoto('Loading Photo');
-    if (uri) set('photo', uri);
-  };
-
-  const unitOptions = sel?.unit && !units.includes(sel.unit) ? [sel.unit, ...units] : units;
-  const shortBy = sel && form.qty && sel.qty && Number(form.qty) < Number(sel.qty);
-  const changed =
-    sel &&
-    (form.material.trim() !== (sel.material || '') ||
-      String(form.qty) !== String(sel.qty) ||
-      form.unit !== sel.unit);
 
   return (
     <SubShell navigation={navigation} title="Material Loading" rightIcon="refresh" onRightPress={load}>
@@ -339,156 +225,6 @@ const MaterialLoadingScreen = ({ navigation }) => {
         )}
       </SectionCard>
 
-      {/* Detail / action sheet */}
-      <Sheet visible={!!sel} onClose={() => setSelId(null)} title={sel?.no || ''} subtitle={sel ? `${sel.tripNumber} · Driver ${sel.driver} · ${sel.co}` : ''}>
-        {sel ? (
-          <>
-            {editing ? (
-              <View style={styles.editBox}>
-                <View style={styles.editHead}>
-                  <MaterialCommunityIcons name="pencil-outline" size={16} color={colors.accent} />
-                  <Text style={styles.editTitle}>Edit details (from Transport Manager)</Text>
-                </View>
-                {/* Locked fields */}
-                {[
-                  ['account-outline', 'Customer', sel.cu],
-                  ['map-marker-outline', 'Location', sel.location],
-                ].map(([ic, l, val]) => (
-                  <View key={l} style={styles.lockRow}>
-                    <MaterialCommunityIcons name={ic} size={15} color={colors.textMuted} />
-                    <Text style={styles.dLbl}>{l}</Text>
-                    <Text style={[styles.dVal, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {val || '-'}
-                    </Text>
-                    <MaterialCommunityIcons name="lock-outline" size={14} color={colors.textMuted} />
-                  </View>
-                ))}
-                <Field label="Material" required value={edit.material} onChangeText={v => setE('material', v)} />
-                <Field
-                  label="Quantity"
-                  required
-                  value={edit.qty}
-                  onChangeText={v => setE('qty', v.replace(/[^0-9.]/g, ''))}
-                  keyboardType="numeric"
-                />
-                {sel.qty !== '' && edit.qty && Number(edit.qty) !== Number(sel.qty) ? (
-                  <Text style={styles.changeNote}>
-                    {sel.qty} {sel.unit || ''} → {edit.qty} {edit.unit}
-                  </Text>
-                ) : null}
-                <ChipSelect label="Unit" required options={unitOptions} value={edit.unit} onChange={v => setE('unit', v)} />
-                <Field label="Remarks / reason for change" value={edit.remarks} onChangeText={v => setE('remarks', v)} placeholder="e.g. Only 300 KG ready" />
-                <View style={styles.editActions}>
-                  <GhostButton label="Cancel" icon="close" onPress={() => setEditing(false)} style={{ flex: 1, justifyContent: 'center' }} />
-                  <PrimaryButton
-                    small
-                    label={submitting ? 'Saving…' : 'Save changes'}
-                    icon="content-save-outline"
-                    onPress={saveEdit}
-                    disabled={submitting}
-                    style={{ flex: 1.4 }}
-                  />
-                </View>
-              </View>
-            ) : (
-            <View style={styles.details}>
-              {[
-                ['account-outline', 'Customer', sel.cu],
-                ['map-marker-outline', 'Location', sel.location],
-                ['package-variant', 'Material', sel.material],
-                ['weight', 'Required', sel.qty !== '' ? `${sel.qty} ${sel.unit || ''}` : '-'],
-                ['account-tie-outline', 'Dispatch Mgr', sel.as],
-                ['note-text-outline', 'Remarks', sel.remarks],
-              ].map(([ic, l, val]) => (
-                <View key={l} style={styles.dRow}>
-                  <MaterialCommunityIcons name={ic} size={15} color={colors.textSecondary} />
-                  <Text style={styles.dLbl}>{l}</Text>
-                  <Text style={styles.dVal} numberOfLines={2}>
-                    {val || '-'}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            )}
-
-            {!editing && sel.status === 'TRIP_ASSIGNED' ? (
-              <GhostButton label="Edit details" icon="pencil-outline" onPress={startEdit} style={styles.editBtn} />
-            ) : null}
-
-            {sel.status === 'TRIP_ASSIGNED' ? (
-              <>
-                <View style={{ height: 10 }} />
-                <SlaBar elapsed={minsSince(sel.ts, now)} limit={LOAD_SLA} />
-              </>
-            ) : null}
-
-            {/* Step 1: start */}
-            {!editing && sel.status === 'TRIP_ASSIGNED' && !sel.loadingStartedAt ? (
-              <>
-                <View style={{ height: 12 }} />
-                <PrimaryButton
-                  label={submitting ? 'Please wait…' : 'Start loading'}
-                  icon="play-circle-outline"
-                  onPress={onStart}
-                  disabled={submitting}
-                />
-              </>
-            ) : null}
-
-            {/* Step 2: complete (actual material / qty / unit can differ from TM's) */}
-            {!editing && sel.status === 'TRIP_ASSIGNED' && sel.loadingStartedAt ? (
-              <>
-                <Text style={styles.started}>
-                  Loading started {fmtTime(sel.loadingStartedAt)} · {fmtDur(minsSince(sel.loadingStartedAt, now))} ago
-                </Text>
-                <Field label="Actual loaded material" required value={form.material} onChangeText={v => set('material', v)} />
-                <Field
-                  label="Actual loaded quantity"
-                  required
-                  value={form.qty}
-                  onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))}
-                  keyboardType="numeric"
-                />
-                <ChipSelect label="Unit" required options={unitOptions} value={form.unit} onChange={v => set('unit', v)} />
-                {changed ? (
-                  <Text style={styles.changeNote}>
-                    TM: {sel.material || '-'} · {sel.qty} {sel.unit} → Actual: {form.material || '-'} · {form.qty || 0} {form.unit}
-                  </Text>
-                ) : null}
-                {shortBy ? <Text style={styles.warn}>⚠ Less than required ({sel.qty}). Add a remark.</Text> : null}
-                <Field label="Loading remarks" value={form.remarks} onChangeText={v => set('remarks', v)} placeholder="Optional" />
-                <TouchableOpacity style={styles.photoBtn} onPress={pickPhoto}>
-                  <MaterialCommunityIcons name={form.photo ? 'check-circle' : 'camera-outline'} size={18} color={colors.primary} />
-                  <Text style={styles.photoText}>{form.photo ? 'Photo attached (tap to change)' : 'Loading photo (optional)'}</Text>
-                </TouchableOpacity>
-                {form.photo ? <Image source={{ uri: form.photo }} style={styles.preview} /> : null}
-                <View style={{ height: 12 }} />
-                <InfoNote icon="file-send-outline" tone="blue">
-                  Accounts gets notified to enter bill & documents (30 min). Gate exit is allowed only after that.
-                </InfoNote>
-                <PrimaryButton
-                  label={submitting ? 'Submitting…' : 'Complete & send to Accounts'}
-                  icon="check-circle-outline"
-                  onPress={onComplete}
-                  disabled={submitting}
-                />
-              </>
-            ) : null}
-
-            {/* Completed */}
-            {DONE_STATUSES.includes(sel.status) ? (
-              <>
-                <View style={{ height: 12 }} />
-                <InfoNote icon="check-decagram-outline" tone="green">
-                  Loaded {sel.loadedMaterial || '-'} · {sel.loadedQty || '-'} {sel.unit || ''} {sel.loadedAt ? `at ${fmtTime(sel.loadedAt)}` : ''}. Now: {getTripStatusLabel(sel.status)}.
-                </InfoNote>
-                {sel.loadingPhoto ? <Image source={{ uri: sel.loadingPhoto }} style={styles.preview} /> : null}
-              </>
-            ) : null}
-          </>
-        ) : null}
-      </Sheet>
-
       {/* Shared delay acknowledgement – same action as Transport Manager */}
       <Sheet
         visible={!!ackFor}
@@ -536,26 +272,10 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11.5, color: colors.textSecondary, marginTop: 1 },
   matRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
   mat: { flex: 1, fontSize: 12.5, fontWeight: '700', color: colors.SecondTitleColor },
-  details: { backgroundColor: colors.cardColorLight, borderRadius: 14, padding: 12, marginTop: 8, borderWidth: 1, borderColor: colors.neutral.border },
-  dRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
-  dLbl: { width: 92, fontSize: 12, color: colors.textSecondary },
-  dVal: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.TitleColor },
-  editBtn: { alignSelf: 'flex-end', marginTop: 8 },
-  lockRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, opacity: 0.8 },
-  editBox: { backgroundColor: colors.primaryBg, borderRadius: 14, padding: 12, marginTop: 8 },
-  editHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  editTitle: { fontSize: 13, fontWeight: '800', color: colors.accent },
-  changeNote: { fontSize: 12, fontWeight: '800', color: colors.warning, marginTop: 6 },
-  editActions: { flexDirection: 'row', gap: 8, marginTop: 14, alignItems: 'center' },
-  started: { fontSize: 12, fontWeight: '700', color: colors.accent, marginTop: 10 },
-  warn: { fontSize: 12, fontWeight: '700', color: colors.warning, marginTop: 6 },
-  photoBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: colors.primaryLight },
-  photoText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   ackDone: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   ackDoneText: { flex: 1, fontSize: 11.5, fontWeight: '700', color: colors.success },
   ackBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.warning, borderRadius: 10, paddingVertical: 9, marginTop: 8 },
   ackBtnText: { fontSize: 12.5, fontWeight: '800', color: colors.white },
-  preview: { width: '100%', height: 140, borderRadius: 12, marginTop: 10 },
 });
 
 export default MaterialLoadingScreen;

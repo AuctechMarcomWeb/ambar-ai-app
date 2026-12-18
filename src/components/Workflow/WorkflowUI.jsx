@@ -10,12 +10,12 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 
 import Colors from '../../themes/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useModalMaxHeight } from '../../hooks/useKeyboardHeight';
 import {
   ROLE_LABEL,
@@ -32,7 +32,6 @@ import {
   turnaround,
 } from '../../utils/workflow';
 
-const { width } = Dimensions.get('window');
 // Sheet handle + title row height (body scroll gets the rest)
 const SHEET_HEAD_H = 70;
 
@@ -542,6 +541,8 @@ export const Timeline = ({ items }) => (
 // inputs are never hidden.
 export const Sheet = ({ visible, onClose, title, subtitle, children }) => {
   const maxH = useModalMaxHeight(0.88);
+  // Keep the last row clear of the Android nav bar / home indicator
+  const { bottom } = useSafeAreaInsets();
   return (
     <Modal
       visible={visible}
@@ -584,7 +585,7 @@ export const Sheet = ({ visible, onClose, title, subtitle, children }) => {
             showsVerticalScrollIndicator
           >
             {children}
-            <View style={{ height: 18 }} />
+            <View style={{ height: 18 + bottom }} />
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -741,7 +742,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   statTouch: {
-    width: (width - 38) / 2,
+    width: '48.5%',
     marginBottom: 10,
     borderRadius: 16,
     overflow: 'hidden',

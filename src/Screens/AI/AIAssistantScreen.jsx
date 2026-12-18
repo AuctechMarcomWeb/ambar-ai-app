@@ -7,7 +7,6 @@ import {
   StyleSheet,
   TextInput,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
@@ -143,7 +142,8 @@ const AIAssistantScreen = ({ navigation }) => {
     <AppLayout>
       <KeyboardAvoidingView
         style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        // 'padding' on Android too: edge-to-edge window is not resized by the keyboard
+        behavior="padding"
       >
         <BackHeader navigation={navigation} title="Amber AI Assistant" />
 

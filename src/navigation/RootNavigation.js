@@ -70,6 +70,13 @@ import GateChecksScreen from '../Screens/Transport/GateMan/GateChecks/GateChecks
 import ArrivedAtFactoryScreen from '../Screens/Transport/GateMan/ArrivedAtFactory/ArrivedAtFactoryScreen';
 import VisitorLogScreen from '../Screens/Transport/GateMan/VisitorLog/VisitorLogScreen';
 import LiveTripsScreen from '../Screens/Transport/LiveTrips/LiveTripsScreen';
+// Form screens (were big modals / sheets)
+import GateInFormScreen from '../Screens/Transport/GateMan/GateInForm/GateInFormScreen';
+import RegisterVisitorScreen from '../Screens/Transport/GateMan/VisitorLog/RegisterVisitor/RegisterVisitorScreen';
+import RecordInvoiceScreen from '../Screens/Transport/AccountsManager/RecordInvoice/RecordInvoiceScreen';
+import AssignDispatchScreen from '../Screens/Transport/TransportManager/AssignDispatch/AssignDispatchScreen';
+import LoadingDetailsScreen from '../Screens/Transport/DispatchManager/LoadingDetails/LoadingDetailsScreen';
+import UnitFormScreen from '../Screens/Masters/UnitMaster/UnitForm/UnitFormScreen';
 import { WorkflowTicker } from '../components/Workflow/Shells';
 import { HOME_ROUTE, normalizeRole } from '../utils/workflow';
 import { getPrimaryRole } from '../config/roles';
@@ -201,6 +208,14 @@ const AuthStack = ({ route }) => {
       <Stack.Screen name="MaterialLoading" component={MaterialLoadingScreen} />
       <Stack.Screen name="BillingInvoice" component={BillingInvoiceScreen} />
       <Stack.Screen name="UnitMaster" component={UnitMasterScreen} />
+
+      {/* Form screens (were big modals / sheets) */}
+      <Stack.Screen name="GateInForm" component={GateInFormScreen} />
+      <Stack.Screen name="RegisterVisitor" component={RegisterVisitorScreen} />
+      <Stack.Screen name="RecordInvoice" component={RecordInvoiceScreen} />
+      <Stack.Screen name="AssignDispatch" component={AssignDispatchScreen} />
+      <Stack.Screen name="LoadingDetails" component={LoadingDetailsScreen} />
+      <Stack.Screen name="UnitForm" component={UnitFormScreen} />
       <Stack.Screen name="AccountsBillPending" component={BillPendingScreen} />
       <Stack.Screen name="AccountsBillHistory" component={BillHistoryScreen} />
       <Stack.Screen name="TMPendingAssignment" component={PendingAssignmentScreen} />

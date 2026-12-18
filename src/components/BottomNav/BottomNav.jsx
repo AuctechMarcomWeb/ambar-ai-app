@@ -1,11 +1,6 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
@@ -119,10 +114,21 @@ const ADMIN_TABS = [
 const ROLE_TABS = {
   [ROLE.SUPERADMIN]: ADMIN_TABS,
   [ROLE.ADMIN]: ADMIN_TABS,
-  [ROLE.DIRECTOR]: ['DirectorDashboard', 'VehicleWorkflow', 'LiveTrips', 'Reports', 'More'],
+  [ROLE.DIRECTOR]: [
+    'DirectorDashboard',
+    'VehicleWorkflow',
+    'LiveTrips',
+    'Reports',
+    'More',
+  ],
   [ROLE.HOD]: ADMIN_TABS,
   // Reports only for Admin / Director / HOD (ADMIN_TABS)
-  [ROLE.TM]: ['TransportManagerDashboard', 'VehicleWorkflow', 'LiveTrips', 'More'],
+  [ROLE.TM]: [
+    'TransportManagerDashboard',
+    'VehicleWorkflow',
+    'LiveTrips',
+    'More',
+  ],
   [ROLE.DM]: ['DispatchManagerDashboard', 'VehicleWorkflow', 'More'],
   [ROLE.UM]: ['VehicleWorkflow', 'More'],
   [ROLE.AC]: ['AccountsDashboard', 'BillingInvoice', 'More'],
@@ -133,6 +139,8 @@ const ROLE_TABS = {
 
 const BottomNav = ({ active: activeProp }) => {
   const navigation = useNavigation();
+  // Android is edge-to-edge: keep the tabs above the system nav bar / home indicator
+  const insets = useSafeAreaInsets();
   const role = useSelector(s =>
     normalizeRole(getPrimaryRole(s.user?.user || s.user?.profile)),
   );
@@ -150,7 +158,9 @@ const BottomNav = ({ active: activeProp }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[styles.container, { paddingBottom: Math.max(insets.bottom, 6) }]}
+    >
       {keys.map(key => {
         const tab = TAB[key];
         const isActive = key === activeTab || tab.route === activeTab;
@@ -188,7 +198,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDark,
     paddingHorizontal: 6,
     paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 18 : 6,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
     elevation: 12,

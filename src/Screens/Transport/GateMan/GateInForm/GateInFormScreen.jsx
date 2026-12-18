@@ -1,0 +1,485 @@
+// Gate-In form (full screen) – used by Vehicle Entry and Arrived at Factory.
+// mode 'arrived' → gateIn on the driver's trip · mode 'direct' → gateEntry creates the trip.
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Image,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+
+import colors from '../../../../themes/colors';
+import { FormScreen, SelectField } from '../../../../components/FormScreen';
+import {
+  SectionCard,
+  PrimaryButton,
+} from '../../../../components/Workflow/WorkflowUI';
+import { gateIn, gateEntry } from '../../../../api/trips';
+import {
+  getCompanies,
+  getCustomers,
+  getGateDrivers,
+} from '../../../../api/masters';
+import {
+  MOVEMENT_OPTIONS,
+  askForPhoto,
+  formatGateTime,
+  movementLabel,
+  uploadGatePhoto,
+} from '../../../../utils/gateTrip';
+import {
+  GATE_WAIT_LIMIT,
+  fmtDur,
+  minsSince,
+  toast,
+} from '../../../../utils/workflow';
+
+const MOVEMENT_SELECT = MOVEMENT_OPTIONS.map(m => ({
+  id: m.value,
+  label: m.label,
+  sublabel: 'Movement Category',
+}));
+
+const GateInFormScreen = ({ navigation, route }) => {
+  const p = route?.params || {};
+  const isDirect = p.mode === 'direct';
+
+  const [companies, setCompanies] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [mastersLoading, setMastersLoading] = useState(true);
+
+  const [driverId, setDriverId] = useState(p.driverId || '');
+  const [driverName, setDriverName] = useState(p.driverName || '');
+  const [companyId, setCompanyId] = useState(p.companyId || '');
+  const [customerId, setCustomerId] = useState(p.customerId || '');
+  const [movement, setMovement] = useState(p.movement || '');
+  const [photo, setPhoto] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [companyRes, customerRes, driverRes] = await Promise.all([
+        getCompanies(),
+        getCustomers(),
+        isDirect ? getGateDrivers() : Promise.resolve(null),
+      ]);
+      if (companyRes?.success) {
+        setCompanies(Array.isArray(companyRes.data) ? companyRes.data : []);
+      }
+      if (customerRes?.success) {
+        setCustomers(Array.isArray(customerRes.data) ? customerRes.data : []);
+      }
+      if (driverRes?.success) {
+        setDrivers(Array.isArray(driverRes.data) ? driverRes.data : []);
+      }
+      setMastersLoading(false);
+    })();
+  }, [isDirect]);
+
+  const companyOptions = useMemo(
+    () =>
+      companies.map(c => ({
+        id: c.id,
+        label: c.companyName || c.companyCode || 'Company',
+        sublabel: c.companyCode || 'Company',
+      })),
+    [companies],
+  );
+  const customerOptions = useMemo(
+    () =>
+      customers.map(c => ({
+        id: c.id,
+        label: c.partyName || c.partyCode || 'Customer',
+        sublabel: c.mobileNumber ? `Mobile ${c.mobileNumber}` : 'Customer',
+      })),
+    [customers],
+  );
+  const driverOptions = useMemo(
+    () =>
+      drivers
+        .filter(d => !d.busyTrip)
+        .map(d => ({
+          id: d.id,
+          label: d.name,
+          sublabel: d.phone ? `Mobile ${d.phone}` : 'Driver',
+        })),
+    [drivers],
+  );
+
+  const companyName = companyOptions.find(c => c.id === companyId)?.label || '';
+  const customerName =
+    customerOptions.find(c => c.id === customerId)?.label || '';
+
+  const waitMins = p.arrivedAt
+    ? minsSince(new Date(p.arrivedAt).getTime())
+    : null;
+
+  const handlePickPhoto = async () => {
+    const uri = await askForPhoto();
+    if (!uri) return;
+
+    setPhoto(uri);
+    setPhotoUrl('');
+    setPhotoUploading(true);
+    const url = await uploadGatePhoto(uri);
+    setPhotoUploading(false);
+
+    if (url) {
+      setPhotoUrl(url);
+    } else {
+      Alert.alert(
+        'Photo Upload Failed',
+        'Photo selected but not uploaded. It will retry on Confirm Entry.',
+      );
+    }
+  };
+
+  const goBack = useCallback(() => {
+    if (submitting) return;
+    navigation.goBack();
+  }, [navigation, submitting]);
+
+  const handleConfirm = async () => {
+    if (submitting) return;
+    if (isDirect && !driverId) {
+      return Alert.alert('Driver Required', 'Please select the driver first.');
+    }
+    if (!companyId) {
+      return Alert.alert('Company Required', 'Please select a company first.');
+    }
+    if (!customerId) {
+      return Alert.alert(
+        'Customer Required',
+        'Please select a customer first.',
+      );
+    }
+    if (!movement) {
+      return Alert.alert(
+        'Movement Required',
+        'Please select a movement category.',
+      );
+    }
+    if (photoUploading) {
+      return Alert.alert('Photo Uploading', 'Photo is uploading, please wait.');
+    }
+
+    setSubmitting(true);
+    try {
+      // Photo is optional: upload only if one was picked
+      const gateInPhoto = photo
+        ? photoUrl || (await uploadGatePhoto(photo))
+        : null;
+      if (photo && !gateInPhoto) {
+        Alert.alert('Photo Upload Failed', 'Could not upload gate photo.');
+        return;
+      }
+
+      const common = {
+        companyId,
+        customerId,
+        movementCategory: movement,
+        ...(gateInPhoto ? { gateInPhoto } : {}),
+      };
+      const result = isDirect
+        ? await gateEntry({ ...common, vehicleId: p.vehicleId, driverId })
+        : await gateIn({ ...common, tripId: p.tripId });
+
+      if (!result.success) {
+        Alert.alert('Gate-In Failed', result.message || 'Please try again.');
+        return;
+      }
+
+      const vehicle = {
+        id: p.tripId || p.vehicleId,
+        number: p.number,
+        type: p.type || 'Truck',
+        driver: driverName || '-',
+        tripNumber: result.data?.tripNumber || p.tripNumber || '',
+        company: companyName || '-',
+        customer: customerName || '-',
+        location: customerName,
+        movementCategory: movement,
+        movementLabel: movementLabel(movement),
+      };
+
+      toast(`${vehicle.number} gate-in complete`);
+      const now = new Date();
+      // Replace the form so Back from confirmation returns to the list
+      navigation.replace('EntryConfirmation', {
+        vehicle,
+        vehicles: [vehicle],
+        count: 1,
+        entryTime: now.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        entryDate: now.toLocaleDateString([], {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const busy = submitting || photoUploading;
+
+  const details = [
+    ['account', 'Driver', driverName || '-'],
+    ['identifier', 'Trip No', p.tripNumber || 'New trip on confirm'],
+    ['truck', 'Vehicle Type', p.type || '-'],
+    ...(p.arrivedAt
+      ? [
+          [
+            'clock-outline',
+            'Arrived',
+            `${formatGateTime(p.arrivedAt)} (${fmtDur(waitMins)} ago)`,
+            waitMins > GATE_WAIT_LIMIT,
+          ],
+        ]
+      : []),
+  ];
+
+  return (
+    <FormScreen
+      navigation={navigation}
+      title="Gate-In Entry"
+      onBack={goBack}
+      footer={
+        <PrimaryButton
+          label={
+            submitting
+              ? 'Saving...'
+              : photoUploading
+              ? 'Uploading photo...'
+              : 'Confirm Entry'
+          }
+          icon="check-circle-outline"
+          onPress={handleConfirm}
+          disabled={busy}
+        />
+      }
+    >
+      {/* Vehicle summary */}
+      <View style={styles.hero}>
+        <View style={styles.heroIcon}>
+          <MaterialCommunityIcons
+            name="truck-outline"
+            size={26}
+            color={colors.primary}
+          />
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.heroNo}>{p.number || '-'}</Text>
+          <Text style={styles.heroMeta} numberOfLines={1}>
+            {p.tripNumber ? `${p.tripNumber} • ` : ''}
+            {p.type || 'Vehicle'}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.badge,
+            { backgroundColor: isDirect ? colors.success : colors.warning },
+          ]}
+        >
+          <Text style={styles.badgeText}>
+            {isDirect ? 'Direct Entry' : 'Arrived'}
+          </Text>
+        </View>
+      </View>
+
+      <SectionCard title="Entry Details" icon="clipboard-text-outline">
+        {mastersLoading ? (
+          <ActivityIndicator color={colors.primary} style={styles.loader} />
+        ) : null}
+
+        {isDirect ? (
+          <SelectField
+            label="Driver"
+            required
+            icon="account"
+            value={driverId}
+            displayValue={driverName}
+            placeholder="Select Driver"
+            options={driverOptions}
+            emptyText="No free driver. All active drivers are on a trip."
+            onSelect={o => {
+              setDriverId(o.id);
+              setDriverName(o.label);
+            }}
+          />
+        ) : null}
+
+        <SelectField
+          label="Company"
+          required
+          icon="factory"
+          value={companyId}
+          placeholder="Select Company"
+          options={companyOptions}
+          onSelect={o => setCompanyId(o.id)}
+        />
+        <SelectField
+          label="Customer"
+          required
+          icon="account-tie-outline"
+          value={customerId}
+          placeholder="Select Customer"
+          options={customerOptions}
+          onSelect={o => setCustomerId(o.id)}
+        />
+        <SelectField
+          label="Movement Category"
+          required
+          icon="swap-horizontal"
+          value={movement}
+          placeholder="Select Movement Category"
+          options={MOVEMENT_SELECT}
+          onSelect={o => setMovement(o.id)}
+        />
+
+        <Text style={styles.label}>Gate-In Photo (optional)</Text>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handlePickPhoto}
+          disabled={busy}
+          style={styles.photoRow}
+        >
+          {photo ? (
+            <Image source={{ uri: photo }} style={styles.photoThumb} />
+          ) : (
+            <MaterialCommunityIcons
+              name="camera-plus-outline"
+              size={22}
+              color={colors.textMuted}
+            />
+          )}
+          <View style={styles.flex}>
+            <Text
+              style={[styles.photoText, !photo && styles.placeholder]}
+              numberOfLines={1}
+            >
+              {photo
+                ? photoUploading
+                  ? 'Uploading photo...'
+                  : photoUrl
+                  ? 'Photo uploaded ✓'
+                  : 'Photo selected'
+                : 'Capture / upload gate photo'}
+            </Text>
+            <Text style={styles.photoHint} numberOfLines={1}>
+              Take a photo or choose from gallery
+            </Text>
+          </View>
+          {photoUploading ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <MaterialCommunityIcons
+              name={photo ? 'check-circle-outline' : 'chevron-right'}
+              size={20}
+              color={photo ? colors.success : colors.textSecondary}
+            />
+          )}
+        </TouchableOpacity>
+      </SectionCard>
+
+      <SectionCard title="Trip Info" icon="information-outline" tone="blue">
+        {details.map(([icon, label, value, danger]) => (
+          <View key={label} style={styles.dRow}>
+            <MaterialCommunityIcons
+              name={icon}
+              size={16}
+              color={colors.textSecondary}
+            />
+            <Text style={styles.dLbl}>{label}</Text>
+            <Text
+              style={[styles.dVal, danger && { color: colors.danger }]}
+              numberOfLines={1}
+            >
+              {value}
+            </Text>
+          </View>
+        ))}
+      </SectionCard>
+    </FormScreen>
+  );
+};
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.cardColor,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+  },
+  heroIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: colors.primaryBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroNo: { fontSize: 18, fontWeight: '800', color: colors.TitleColor },
+  heroMeta: { fontSize: 12.5, color: colors.textSecondary, marginTop: 2 },
+  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  badgeText: { fontSize: 11, fontWeight: '700', color: colors.textInverse },
+  loader: { paddingVertical: 6 },
+  label: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.labelColor || colors.SecondTitleColor,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.cardColorLight,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 60,
+  },
+  photoThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+  },
+  photoText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  placeholder: { color: colors.placeHolderColor, fontWeight: '400' },
+  photoHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  dRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  dLbl: { width: 92, fontSize: 12.5, color: colors.textSecondary },
+  dVal: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.TitleColor,
+  },
+});
+
+export default GateInFormScreen;
