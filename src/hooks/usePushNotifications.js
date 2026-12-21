@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   getLaunchNotification,
   registerDeviceForPush,
+  resyncDeviceForPush,
   subscribeToPush,
 } from '../services/notificationService';
 import {
@@ -114,7 +115,12 @@ const usePushNotifications = isAuthenticated => {
     getLaunchNotification().then(openFromPush);
 
     const appStateSub = AppState.addEventListener('change', state => {
-      if (state === 'active') dispatch(fetchUnreadCount());
+      if (state !== 'active') return;
+      dispatch(fetchUnreadCount());
+      // Backend may have dropped this phone's token → save it again
+      resyncDeviceForPush().catch(error =>
+        console.log('Push re-sync error:', error?.message),
+      );
     });
 
     return () => {

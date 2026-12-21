@@ -26,6 +26,8 @@ import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 import { getGateVehicles } from '../../../../api/masters';
+import { forceEndTrip } from '../../../../api/trips';
+import { toast } from '../../../../utils/workflow';
 
 const CATEGORIES = [
   { key: 'registered', label: 'Registered', icon: 'truck-check-outline' },
@@ -78,6 +80,7 @@ const VehicleEntryScreen = ({ navigation, route }) => {
   const [searchText, setSearchText] = useState('');
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [activeTab, setActiveTab] = useState('registered');
+  const [submitting, setSubmitting] = useState(false);
 
   const loadData = useCallback(async () => {
     const vehicleRes = await getGateVehicles();
@@ -131,12 +134,39 @@ const VehicleEntryScreen = ({ navigation, route }) => {
     if (vehicle.gateState === 'ON_TRIP') {
       Alert.alert(
         'Vehicle On Trip',
-        `${vehicle.number} already has an open trip ${
-          vehicle.tripNumber
-        } (${String(vehicle.tripStatus).replace(
+        `${vehicle.number} is on trip ${vehicle.tripNumber} (${String(vehicle.tripStatus).replace(
           /_/g,
           ' ',
-        )}). Gate entry is not allowed.`,
+        )}). Do you want to end this trip?`,
+        [
+          {
+            text: 'Cancel',
+            onPress: () => setSelectedVehicle(null),
+            style: 'cancel',
+          },
+          {
+            text: 'End Trip',
+            onPress: async () => {
+              setSelectedVehicle(null);
+              setSubmitting(true);
+              try {
+                const result = await forceEndTrip({
+                  tripId: vehicle.trip.id,
+                  reason: 'Force ended by Gate Man from Vehicle Entry',
+                });
+                if (!result.success) {
+                  Alert.alert('Error', result.message || 'Could not end trip');
+                  return;
+                }
+                toast(`${vehicle.number} trip ended`);
+                loadData(); // Refresh list
+              } finally {
+                setSubmitting(false);
+              }
+            },
+            style: 'destructive',
+          },
+        ],
       );
       return;
     }

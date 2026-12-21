@@ -108,8 +108,8 @@ export const getFcmToken = async () => {
   }
 };
 
-const syncToken = async token => {
-  if (!token || token === lastSyncedToken) return;
+const syncToken = async (token, force = false) => {
+  if (!token || (!force && token === lastSyncedToken)) return;
   const result = await saveFcmToken(token);
   if (result.success) {
     lastSyncedToken = token;
@@ -124,7 +124,7 @@ const syncToken = async token => {
  * asks permission, gets the token and saves it on the backend.
  * @returns {Promise<string|null>} token, or null if not available/denied
  */
-export const registerDeviceForPush = async () => {
+export const registerDeviceForPush = async ({ force = false } = {}) => {
   const { granted, status } = await requestNotificationPermission();
   if (!granted) {
     console.log('Notifications not enabled:', status);
@@ -132,7 +132,24 @@ export const registerDeviceForPush = async () => {
   }
   const token = await getFcmToken();
   console.log('FCM TOKEN:', token);
-  await syncToken(token);
+  await syncToken(token, force);
+  return token;
+};
+
+/**
+ * Re-save this device's token on the backend even if it was sent before.
+ * The backend can drop it (dead-token cleanup, another login on this phone),
+ * so re-sending when the app comes to the foreground keeps pushes working.
+ * Throttled to once a minute.
+ */
+let lastForcedSyncAt = 0;
+export const resyncDeviceForPush = async () => {
+  const now = Date.now();
+  if (now - lastForcedSyncAt < 60 * 1000) return null;
+  lastForcedSyncAt = now;
+  if (!(await checkNotificationPermission())) return null;
+  const token = await getFcmToken();
+  await syncToken(token, true);
   return token;
 };
 
