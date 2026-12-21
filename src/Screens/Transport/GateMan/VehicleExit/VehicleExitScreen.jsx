@@ -21,7 +21,7 @@ import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 
-import { getTrips, getTripsByStatus, gateOut } from '../../../../api/trips';
+import { getTrips, getTripsByStatus, gateOut, forceEndTrip } from '../../../../api/trips';
 import {
   GATE_INSIDE_STATUSES,
   formatGateTime,
@@ -222,6 +222,44 @@ const VehicleExitScreen = ({ navigation, route }) => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleForceEndTrip = async () => {
+    if (!selectedVehicle || submitting || selectedVehicle.isPrivate) return;
+
+    Alert.alert(
+      'Force End Trip?',
+      'This will immediately close the trip. The driver will be notified.',
+      [
+        { text: 'Cancel', onPress: () => {}, style: 'cancel' },
+        {
+          text: 'End Trip',
+          onPress: async () => {
+            setSubmitting(true);
+            try {
+              const result = await forceEndTrip({
+                tripId: selectedVehicle.trip.id,
+                reason: 'Force ended by Gate Man',
+              });
+
+              if (!result.success) {
+                Alert.alert('Force End Failed', result.message || 'Please try again.');
+                return;
+              }
+
+              const now = new Date();
+              toast(`${selectedVehicle.number} trip ended`);
+              setExitModalVisible(false);
+              setSelectedVehicle(null);
+              loadTrips();
+            } finally {
+              setSubmitting(false);
+            }
+          },
+          style: 'destructive',
+        },
+      ],
+    );
   };
 
   return (
@@ -520,6 +558,22 @@ const VehicleExitScreen = ({ navigation, route }) => {
                   </View>
                 </LinearGradient>
               </TouchableOpacity>
+
+              {!selectedVehicle?.isPrivate && (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={handleForceEndTrip}
+                  disabled={submitting}
+                  style={[styles.forceEndBtn, submitting && { opacity: 0.7 }]}
+                >
+                  <MaterialCommunityIcons
+                    name="close-circle-outline"
+                    size={18}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.forceEndBtnText}>Force End Trip · तुरंत बंद करें</Text>
+                </TouchableOpacity>
+              )}
             </ScrollView>
           </View>
         </View>
@@ -582,7 +636,7 @@ const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 54,
+    height: 48,
   },
   searchIcon: {
     marginRight: 10,
@@ -820,6 +874,27 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily?.bold || undefined,
     fontWeight: '700',
     color: colors.textInverse,
+  },
+
+  forceEndBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.cardColor,
+  },
+
+  forceEndBtnText: {
+    fontSize: FontSize?.sm || 13,
+    fontFamily: FontFamily?.bold || undefined,
+    fontWeight: '700',
+    color: colors.danger,
   },
 });
 

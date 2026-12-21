@@ -2,7 +2,7 @@
 // TRIP_ASSIGNED: edit TM details · start loading · complete with actual material/qty/photo.
 // Completed trips: read-only summary.
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import colors from '../../../../themes/colors';
@@ -28,10 +28,16 @@ import {
   startTripLoading,
   completeTripLoading,
   updateDispatchDetails,
+  editTripStep,
 } from '../../../../api/trips';
+import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
 import { getUnits } from '../../../../api/masters';
 import { getTripStatusLabel } from '../../../../utils/trip';
-import { askForPhoto, uploadGatePhoto } from '../../../../utils/gateTrip';
+import usePhotoUpload from '../../../../hooks/usePhotoUpload';
+import PhotoField, {
+  photoBlocksSubmit,
+  photoButtonLabel,
+} from '../../../../components/PhotoField/PhotoField';
 
 const LOAD_SLA = FLOWS.Outward.sla[1];
 const DONE_STATUSES = [
@@ -52,11 +58,22 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
     qty: String(sel.loadedQty || sel.qty || ''),
     unit: sel.unit || '',
     remarks: '',
-    photo: '',
   });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
   const [editing, setEditing] = useState(false);
+  // Optional photos – upload as soon as picked; buttons wait for them
+  const loadPhoto = usePhotoUpload();
+  const fixPhoto = usePhotoUpload();
+  // Correct a completed loading (until Accounts makes the bill)
+  const [fixing, setFixing] = useState(false);
+  const [fix, setFix] = useState({
+    material: '',
+    qty: '',
+    unit: '',
+    remark: '',
+  });
+  const setF = (k, v) => setFix(p => ({ ...p, [k]: v }));
   const [edit, setEdit] = useState({
     material: '',
     qty: '',
@@ -74,10 +91,15 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
   const isAssigned = sel.status === 'TRIP_ASSIGNED';
   const isDone = DONE_STATUSES.includes(sel.status);
   const started = isAssigned && !!sel.loadingStartedAt;
+  // Inward = the vehicle brings material IN: the factory step is unloading
+  const isInward = sel.movementCategory === 'INLOADING';
 
   const unitOptions =
     sel.unit && !units.includes(sel.unit) ? [sel.unit, ...units] : units;
   const shortBy = form.qty && sel.qty && Number(form.qty) < Number(sel.qty);
+  // Complete only when the backend-required fields are actually filled
+  const completeReady =
+    !!form.material.trim() && parseFloat(form.qty) > 0 && !!form.unit;
   const changed =
     form.material.trim() !== (sel.material || '') ||
     String(form.qty) !== String(sel.qty) ||
@@ -120,9 +142,13 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
     if (edit.remarks.trim()) payload.remark = edit.remarks.trim();
 
     setSubmitting(true);
-    const res = await updateDispatchDetails(payload);
-    setSubmitting(false);
-    if (!res.success) return toast(res.message || 'Could not update details');
+    let res;
+    try {
+      res = await updateDispatchDetails(payload);
+    } finally {
+      setSubmitting(false);
+    }
+    if (!res?.success) return toast(res?.message || 'Could not update details');
 
     const material = edit.material.trim();
     setSel(p => ({ ...p, material, qty, unit: edit.unit }));
@@ -134,38 +160,34 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
 
   const onStart = async () => {
     if (submitting) return;
+    if (!sel.id) return toast('Trip missing – go back and open it again');
     setSubmitting(true);
-    const res = await startTripLoading({ tripId: sel.id });
-    setSubmitting(false);
-    if (!res.success) return toast(res.message || 'Could not start loading');
-    toast(`Loading started – ${sel.no}`);
-    // Stay here: the complete-loading form shows next
-    setSel(p => ({ ...p, loadingStartedAt: Date.now() }));
-  };
-
-  const pickPhoto = async () => {
-    const uri = await askForPhoto('Loading Photo');
-    if (uri) set('photo', uri);
+    try {
+      const res = await startTripLoading({ tripId: sel.id });
+      if (!res.success) return toast(res.message || 'Could not start loading');
+      toast(`Loading started – ${sel.no}`);
+      // Stay here: the complete-loading form shows next
+      setSel(p => ({ ...p, loadingStartedAt: Date.now() }));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const onComplete = async () => {
     if (submitting) return;
+    if (!sel.id) return toast('Trip missing – go back and open it again');
     const qty = parseFloat(form.qty);
     if (!form.material.trim()) return toast('Enter actual loaded material');
     if (!(qty > 0)) return toast('Enter actual loaded quantity');
     if (!form.unit) return toast('Select unit');
 
+    if (photoBlocksSubmit(loadPhoto, false)) {
+      return toast('Wait for the photo upload, or remove it');
+    }
+    const photoUrl = loadPhoto.ready ? loadPhoto.url : null;
+
     setSubmitting(true);
     try {
-      // Photo is optional – upload only if attached
-      let photoUrl = null;
-      if (form.photo) {
-        photoUrl = await uploadGatePhoto(form.photo);
-        if (!photoUrl) {
-          return toast('Photo upload failed. Try again or remove photo.');
-        }
-      }
-
       const res = await completeTripLoading({
         tripId: sel.id,
         actualMaterial: form.material.trim(),
@@ -184,9 +206,91 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
     }
   };
 
+  const startFix = () => {
+    setFix({
+      material: sel.loadedMaterial || '',
+      qty: String(sel.loadedQty ?? ''),
+      unit: sel.unit || '',
+      remark: sel.trip?.loadingRemark || '',
+    });
+    fixPhoto.clear();
+    setFixing(true);
+  };
+
+  const saveFix = async () => {
+    if (submitting) return;
+    const qty = parseFloat(fix.qty);
+    if (!fix.material.trim()) return toast('Enter loaded material');
+    if (!(qty > 0)) return toast('Enter a valid quantity');
+    if (!fix.unit) return toast('Select unit');
+
+    const changes = {};
+    if (fix.material.trim() !== (sel.loadedMaterial || '')) {
+      changes.actualMaterial = fix.material.trim();
+    }
+    if (qty !== Number(sel.loadedQty)) changes.actualQuantity = qty;
+    if (fix.unit !== sel.unit) changes.unit = fix.unit;
+    if (fix.remark.trim() !== (sel.trip?.loadingRemark || '')) {
+      changes.loadingRemark = fix.remark.trim();
+    }
+
+    if (photoBlocksSubmit(fixPhoto, false)) {
+      return toast('Wait for the photo upload, or remove it');
+    }
+    if (fixPhoto.ready) changes.loadingPhoto = fixPhoto.url;
+
+    setSubmitting(true);
+    try {
+      if (!Object.keys(changes).length) {
+        setFixing(false);
+        return toast('No changes · कोई बदलाव नहीं');
+      }
+      const res = await editTripStep({
+        tripId: sel.id,
+        step: 'LOADING',
+        ...changes,
+      });
+      if (!res.success) return toast(res.message || 'Could not update');
+      setSel(p => ({
+        ...p,
+        loadedMaterial: fix.material.trim(),
+        loadedQty: qty,
+        unit: fix.unit,
+        loadingPhoto: changes.loadingPhoto || p.loadingPhoto,
+        trip: res.data || p.trip,
+      }));
+      setFixing(false);
+      toast('Loading updated – Accounts notified · लोडिंग बदली गई');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // Sticky bottom action for the current step
   let footer = null;
-  if (editing) {
+  if (fixing) {
+    footer = (
+      <View style={styles.footerRow}>
+        <GhostButton
+          label="Cancel"
+          icon="close"
+          onPress={() => setFixing(false)}
+          style={styles.cancelBtn}
+        />
+        <PrimaryButton
+          label={
+            submitting
+              ? 'Saving…'
+              : photoButtonLabel(fixPhoto, false, 'Save changes · सेव')
+          }
+          icon="content-save-outline"
+          onPress={saveFix}
+          disabled={submitting || photoBlocksSubmit(fixPhoto, false)}
+          style={styles.flexBig}
+        />
+      </View>
+    );
+  } else if (editing) {
     footer = (
       <View style={styles.footerRow}>
         <GhostButton
@@ -207,19 +311,39 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
   } else if (isAssigned && !started) {
     footer = (
       <PrimaryButton
-        label={submitting ? 'Please wait…' : 'Start loading'}
+        label={
+          submitting
+            ? 'Starting…'
+            : isInward
+            ? 'Start unloading'
+            : 'Start loading'
+        }
         icon="play-circle-outline"
         onPress={onStart}
-        disabled={submitting}
+        disabled={submitting || !sel.id}
       />
     );
   } else if (started) {
     footer = (
       <PrimaryButton
-        label={submitting ? 'Submitting…' : 'Complete & send to Accounts'}
+        label={
+          submitting
+            ? 'Submitting…'
+            : photoButtonLabel(
+                loadPhoto,
+                false,
+                completeReady
+                  ? isInward
+                    ? 'Complete Unloading'
+                    : 'Complete & send to Accounts'
+                  : 'Fill material, qty & unit',
+              )
+        }
         icon="check-circle-outline"
         onPress={onComplete}
-        disabled={submitting}
+        disabled={
+          submitting || !completeReady || photoBlocksSubmit(loadPhoto, false)
+        }
       />
     );
   }
@@ -352,22 +476,27 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
       {/* Step 2: complete (actual material / qty / unit can differ from TM's) */}
       {!editing && started ? (
         <SectionCard
-          title="Actual Loading"
+          title={isInward ? 'Actual Unloading · माल उतरा' : 'Actual Loading'}
           icon="package-variant-closed"
           tone="green"
         >
           <Text style={styles.started}>
-            Loading started {fmtTime(sel.loadingStartedAt)} ·{' '}
+            {isInward ? 'Unloading' : 'Loading'} started{' '}
+            {fmtTime(sel.loadingStartedAt)} ·{' '}
             {fmtDur(minsSince(sel.loadingStartedAt, now))} ago
           </Text>
           <Field
-            label="Actual loaded material"
+            label={
+              isInward ? 'Actual unloaded material' : 'Actual loaded material'
+            }
             required
             value={form.material}
             onChangeText={v => set('material', v)}
           />
           <Field
-            label="Actual loaded quantity"
+            label={
+              isInward ? 'Actual unloaded quantity' : 'Actual loaded quantity'
+            }
             required
             value={form.qty}
             onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))}
@@ -380,6 +509,12 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
             value={form.unit}
             onChange={v => set('unit', v)}
           />
+          {!unitOptions.length ? (
+            <InfoNote icon="alert-circle-outline" tone="gold">
+              No units in the Unit master – ask Admin to add units (KG, LTR…)
+              before completing.
+            </InfoNote>
+          ) : null}
           {changed ? (
             <Text style={styles.changeNote}>
               TM: {sel.material || '-'} · {sel.qty} {sel.unit} → Actual:{' '}
@@ -392,42 +527,99 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
             </Text>
           ) : null}
           <Field
-            label="Loading remarks"
+            label={isInward ? 'Unloading remarks' : 'Loading remarks'}
             value={form.remarks}
             onChangeText={v => set('remarks', v)}
             placeholder="Optional"
             multiline
           />
-          <TouchableOpacity style={styles.photoBtn} onPress={pickPhoto}>
-            <MaterialCommunityIcons
-              name={form.photo ? 'check-circle' : 'camera-outline'}
-              size={18}
-              color={colors.primary}
-            />
-            <Text style={styles.photoText}>
-              {form.photo
-                ? 'Photo attached (tap to change)'
-                : 'Loading photo (optional)'}
-            </Text>
-          </TouchableOpacity>
-          {form.photo ? (
-            <Image source={{ uri: form.photo }} style={styles.preview} />
-          ) : null}
+          <PhotoField
+            photo={loadPhoto}
+            label={isInward ? 'Unloading photo' : 'Loading photo'}
+            title={isInward ? 'Unloading Photo' : 'Loading Photo'}
+            placeholder={isInward ? 'Add unloading photo' : 'Add loading photo'}
+            disabled={submitting}
+          />
           <View style={styles.gap} />
-          <InfoNote icon="file-send-outline" tone="blue">
-            Accounts gets notified to enter bill & documents (30 min). Gate exit
-            is allowed only after that.
-          </InfoNote>
+          {isInward ? (
+            <InfoNote icon="logout-variant" tone="gold">
+              Inward material is not billed here. After unloading, the Gate
+              exits the vehicle and the trip closes.
+            </InfoNote>
+          ) : (
+            <InfoNote icon="file-send-outline" tone="blue">
+              Accounts gets notified to enter bill & documents (30 min). Gate
+              exit is allowed only after that.
+            </InfoNote>
+          )}
         </SectionCard>
       ) : null}
 
+      {/* Completed – correct a wrong loading entry (until the bill is made) */}
+      {isDone && fixing ? (
+        <SectionCard title="Edit loading · लोडिंग बदलें" icon="pencil-outline">
+          <Field
+            label="Loaded material"
+            required
+            value={fix.material}
+            onChangeText={v => setF('material', v)}
+          />
+          <Field
+            label="Loaded quantity"
+            required
+            value={fix.qty}
+            onChangeText={v => setF('qty', v.replace(/[^0-9.]/g, ''))}
+            keyboardType="numeric"
+          />
+          <ChipSelect
+            label="Unit"
+            required
+            options={unitOptions}
+            value={fix.unit}
+            onChange={v => setF('unit', v)}
+          />
+          <Field
+            label="Loading remarks"
+            value={fix.remark}
+            onChangeText={v => setF('remark', v)}
+            placeholder="Optional"
+            multiline
+          />
+          <PhotoField
+            photo={fixPhoto}
+            label="New loading photo (only to replace)"
+            title="Loading Photo"
+            placeholder="Replace loading photo"
+            disabled={submitting}
+          />
+        </SectionCard>
+      ) : null}
+
+      {isDone && !fixing ? (
+        <TripCorrectionCard
+          tripId={sel.id}
+          step="LOADING"
+          onEdit={startFix}
+          onChanged={() =>
+            navigation.popTo('MaterialLoading', {
+              tab: 'loading',
+              at: Date.now(),
+            })
+          }
+        />
+      ) : null}
+
       {/* Completed */}
-      {isDone ? (
+      {isDone && !fixing ? (
         <>
           <InfoNote icon="check-decagram-outline" tone="green">
-            Loaded {sel.loadedMaterial || '-'} · {sel.loadedQty || '-'}{' '}
-            {sel.unit || ''} {sel.loadedAt ? `at ${fmtTime(sel.loadedAt)}` : ''}
-            . Now: {getTripStatusLabel(sel.status)}.
+            {isInward ? 'Unloaded' : 'Loaded'} {sel.loadedMaterial || '-'} ·{' '}
+            {sel.loadedQty || '-'} {sel.unit || ''}{' '}
+            {sel.loadedAt ? `at ${fmtTime(sel.loadedAt)}` : ''}. Now:{' '}
+            {isInward && sel.status === 'BILL_GENERATED'
+              ? 'ready for gate exit'
+              : getTripStatusLabel(sel.status)}
+            .
           </InfoNote>
           {sel.loadingPhoto ? (
             <Image source={{ uri: sel.loadingPhoto }} style={styles.preview} />

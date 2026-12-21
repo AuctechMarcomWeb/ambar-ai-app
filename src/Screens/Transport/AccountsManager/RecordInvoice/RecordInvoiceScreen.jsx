@@ -2,7 +2,7 @@
 // LOADING_COMPLETE → invoice no. + photo (+ remark) → BILL_GENERATED → Gate "Vehicle Exit".
 // For already billed trips it shows the recorded invoice (read only).
 import React, { useCallback, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import colors from '../../../../themes/colors';
@@ -12,19 +12,29 @@ import {
   Field,
   PrimaryButton,
 } from '../../../../components/Workflow/WorkflowUI';
-import { generateTripBill } from '../../../../api/trips';
-import { askForPhoto, uploadGatePhoto } from '../../../../utils/gateTrip';
+import { generateTripBill, editTripStep } from '../../../../api/trips';
+import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
+import usePhotoUpload from '../../../../hooks/usePhotoUpload';
+import PhotoField, {
+  photoBlocksSubmit,
+  photoButtonLabel,
+} from '../../../../components/PhotoField/PhotoField';
 import { fmtTime, toast } from '../../../../utils/workflow';
 
 const RecordInvoiceScreen = ({ navigation, route }) => {
   const row = route?.params?.row || {};
   const isPending = row.status === 'LOADING_COMPLETE';
+  // Correct a recorded bill (until the Gate does Gate-Out)
+  const [fixing, setFixing] = useState(false);
+  const showForm = isPending || fixing;
 
   const [form, setForm] = useState({
     billNumber: row.invoice || '',
-    photo: '',
     remark: '',
   });
+  // Uploads as soon as it is picked; Submit waits for it
+  const photo = usePhotoUpload();
+  const photoRequired = isPending; // new bill needs a photo; edit = only to replace
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const [submitting, setSubmitting] = useState(false);
 
@@ -32,25 +42,52 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
     if (!submitting) navigation.goBack();
   }, [navigation, submitting]);
 
-  const pickPhoto = async () => {
-    const uri = await askForPhoto('Invoice Photo');
-    if (uri) set('photo', uri);
+  const startFix = () => {
+    setForm({ billNumber: row.invoice || '', remark: row.billRemark || '' });
+    photo.clear();
+    setFixing(true);
+  };
+
+  const saveFix = async () => {
+    if (!form.billNumber.trim()) return toast('Enter invoice number');
+    const changes = {};
+    if (form.billNumber.trim() !== (row.invoice || '')) {
+      changes.billNumber = form.billNumber.trim();
+    }
+    if (form.remark.trim() !== (row.billRemark || '')) {
+      changes.billRemark = form.remark.trim();
+    }
+    if (photoBlocksSubmit(photo, false)) return toast('Wait for the photo upload');
+    if (photo.ready) changes.billPhoto = photo.url;
+    setSubmitting(true);
+    try {
+      if (!Object.keys(changes).length)
+        return toast('No changes · कोई बदलाव नहीं');
+      const res = await editTripStep({
+        tripId: row.id,
+        step: 'BILL',
+        ...changes,
+      });
+      if (!res.success) return toast(res.message || 'Could not update bill');
+      toast('Bill updated – Gate notified · बिल बदला गया');
+      navigation.popTo('BillingInvoice', { tab: 'done', at: Date.now() });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const saveInvoice = async () => {
     if (submitting) return;
+    if (fixing) return saveFix();
     if (!form.billNumber.trim()) return toast('Enter invoice number');
-    if (!form.photo) return toast('Invoice photo is required');
+    if (photoBlocksSubmit(photo, true)) return toast('Invoice photo is required');
 
     setSubmitting(true);
     try {
-      const photoUrl = await uploadGatePhoto(form.photo);
-      if (!photoUrl) return toast('Photo upload failed. Try again.');
-
       const res = await generateTripBill({
         tripId: row.id,
         billNumber: form.billNumber.trim(),
-        billPhoto: photoUrl,
+        billPhoto: photo.url,
         ...(form.remark.trim() ? { billRemark: form.remark.trim() } : {}),
       });
       if (!res.success) return toast(res.message || 'Could not save invoice');
@@ -66,15 +103,27 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
   return (
     <FormScreen
       navigation={navigation}
-      title={isPending ? 'Record Invoice' : 'Invoice Details'}
-      onBack={goBack}
+      title={
+        isPending ? 'Record Invoice' : fixing ? 'Edit Bill' : 'Invoice Details'
+      }
+      onBack={fixing ? () => !submitting && setFixing(false) : goBack}
       footer={
-        isPending ? (
+        showForm ? (
           <PrimaryButton
-            label={submitting ? 'Submitting…' : 'Save Invoice & Send to Gate'}
-            icon="file-send-outline"
+            label={
+              submitting
+                ? 'Submitting…'
+                : photoButtonLabel(
+                    photo,
+                    photoRequired,
+                    fixing
+                      ? 'Save changes · सेव करें'
+                      : 'Save Invoice & Send to Gate',
+                  )
+            }
+            icon={fixing ? 'content-save-outline' : 'file-send-outline'}
             onPress={saveInvoice}
-            disabled={submitting}
+            disabled={submitting || photoBlocksSubmit(photo, photoRequired)}
           />
         ) : null
       }
@@ -97,7 +146,8 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
 
       <SectionCard title="Trip Details" icon="truck-outline" tone="blue">
         {[
-          ['Customer', row.cu],
+          ['Company', row.co],
+          [row.movementCategory === 'INLOADING' ? 'Supplier' : 'Customer', row.cu],
           ['Location', row.location],
           ['Material', row.material],
           ['Loaded Qty', `${row.loadedQty || '-'} ${row.unit || ''}`],
@@ -113,7 +163,7 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
         ))}
       </SectionCard>
 
-      {isPending ? (
+      {showForm ? (
         <SectionCard title="Invoice" icon="file-document-outline">
           <Field
             label="Invoice number"
@@ -125,28 +175,14 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
             returnKeyType="next"
           />
 
-          <Text style={styles.label}>
-            Invoice photo <Text style={styles.req}>*</Text>
-          </Text>
-          <TouchableOpacity
-            style={styles.photoBtn}
-            onPress={pickPhoto}
-            activeOpacity={0.85}
-          >
-            <MaterialCommunityIcons
-              name={form.photo ? 'check-circle' : 'camera-outline'}
-              size={18}
-              color={colors.primary}
-            />
-            <Text style={styles.photoText}>
-              {form.photo
-                ? 'Photo attached (tap to change)'
-                : 'Capture / select invoice photo'}
-            </Text>
-          </TouchableOpacity>
-          {form.photo ? (
-            <Image source={{ uri: form.photo }} style={styles.preview} />
-          ) : null}
+          <PhotoField
+            photo={photo}
+            label={fixing ? 'New invoice photo (only to replace)' : 'Invoice photo'}
+            required={photoRequired}
+            title="Invoice Photo"
+            placeholder="Capture / select invoice photo"
+            disabled={submitting}
+          />
 
           <Field
             label="Remark"
@@ -174,6 +210,20 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
           ) : null}
         </SectionCard>
       )}
+
+      {!isPending && !fixing ? (
+        <TripCorrectionCard
+          tripId={row.id}
+          step="BILL"
+          onEdit={startFix}
+          onChanged={() =>
+            navigation.popTo('BillingInvoice', {
+              tab: 'pending',
+              at: Date.now(),
+            })
+          }
+        />
+      ) : null}
     </FormScreen>
   );
 };
@@ -222,6 +272,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   req: { color: colors.requiredColor },
+  optional: { color: colors.textSecondary, fontWeight: '600' },
   photoBtn: {
     flexDirection: 'row',
     alignItems: 'center',

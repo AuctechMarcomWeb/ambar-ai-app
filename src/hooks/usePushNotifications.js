@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
 import {
   getLaunchNotification,
@@ -15,6 +15,8 @@ import {
   resetNotifications,
 } from '../redux/slice/notificationSlice';
 import { navigationRef } from '../navigation/navigationRef';
+import { getPrimaryRole } from '../config/roles';
+import { ROLE, normalizeRole } from '../utils/workflow';
 
 // Pushes already handled (getInitialNotification returns the same one again
 // if the hook re-mounts, e.g. logout → login in the same session)
@@ -44,6 +46,14 @@ const navigateWhenReady = (name, params, attempts = 20) => {
  */
 const usePushNotifications = isAuthenticated => {
   const dispatch = useDispatch();
+  // Driver: a trip push opens that trip's timeline (others → Notifications)
+  const isDriver = useSelector(
+    s =>
+      normalizeRole(getPrimaryRole(s.user?.user || s.user?.profile)) ===
+      ROLE.DRIVER,
+  );
+  const isDriverRef = useRef(isDriver);
+  isDriverRef.current = isDriver;
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -63,7 +73,12 @@ const usePushNotifications = isAuthenticated => {
       const id = message.data?.notificationId;
       if (id) dispatch(markNotificationRead(id));
       dispatch(fetchNotifications());
-      navigateWhenReady('Notifications');
+      const tripId = message.data?.tripId;
+      if (isDriverRef.current && tripId) {
+        navigateWhenReady('DriverTripTimeline', { tripId });
+      } else {
+        navigateWhenReady('Notifications');
+      }
     };
 
     const onForegroundMessage = message => {
@@ -91,7 +106,10 @@ const usePushNotifications = isAuthenticated => {
     );
     dispatch(fetchUnreadCount());
 
-    const unsubscribePush = subscribeToPush({ onForegroundMessage, onOpened: openFromPush });
+    const unsubscribePush = subscribeToPush({
+      onForegroundMessage,
+      onOpened: openFromPush,
+    });
 
     getLaunchNotification().then(openFromPush);
 

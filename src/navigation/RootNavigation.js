@@ -77,6 +77,8 @@ import RecordInvoiceScreen from '../Screens/Transport/AccountsManager/RecordInvo
 import AssignDispatchScreen from '../Screens/Transport/TransportManager/AssignDispatch/AssignDispatchScreen';
 import LoadingDetailsScreen from '../Screens/Transport/DispatchManager/LoadingDetails/LoadingDetailsScreen';
 import UnitFormScreen from '../Screens/Masters/UnitMaster/UnitForm/UnitFormScreen';
+import TripTimelineScreen from '../Screens/Transport/Driver/TripTimeline/TripTimelineScreen';
+import AddExpenseScreen from '../Screens/Transport/Driver/AddExpense/AddExpenseScreen';
 import { WorkflowTicker } from '../components/Workflow/Shells';
 import { HOME_ROUTE, normalizeRole } from '../utils/workflow';
 import { getPrimaryRole } from '../config/roles';
@@ -216,16 +218,24 @@ const AuthStack = ({ route }) => {
       <Stack.Screen name="AssignDispatch" component={AssignDispatchScreen} />
       <Stack.Screen name="LoadingDetails" component={LoadingDetailsScreen} />
       <Stack.Screen name="UnitForm" component={UnitFormScreen} />
+      <Stack.Screen name="DriverTripTimeline" component={TripTimelineScreen} />
+      <Stack.Screen name="DriverAddExpense" component={AddExpenseScreen} />
       <Stack.Screen name="AccountsBillPending" component={BillPendingScreen} />
       <Stack.Screen name="AccountsBillHistory" component={BillHistoryScreen} />
-      <Stack.Screen name="TMPendingAssignment" component={PendingAssignmentScreen} />
+      <Stack.Screen
+        name="TMPendingAssignment"
+        component={PendingAssignmentScreen}
+      />
       <Stack.Screen name="TMRecentMovement" component={RecentMovementScreen} />
       <Stack.Screen name="DMLoadingChecks" component={LoadingChecksScreen} />
       <Stack.Screen name="DMRecentlyLoaded" component={RecentlyLoadedScreen} />
       <Stack.Screen name="GateChecks" component={GateChecksScreen} />
       <Stack.Screen name="About" component={AboutScreen} />
       <Stack.Screen name="DriverMyTrips" component={MyTripsScreen} />
-      <Stack.Screen name="DriverMyTripDetails" component={MyTripDetailsScreen} />
+      <Stack.Screen
+        name="DriverMyTripDetails"
+        component={MyTripDetailsScreen}
+      />
       <Stack.Screen name="Terms" component={TermsScreen} />
       <Stack.Screen name="DriverDashboard" component={DriverDashboardScreen} />
       <Stack.Screen

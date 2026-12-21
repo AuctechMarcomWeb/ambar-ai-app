@@ -15,6 +15,13 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import LinearGradient from 'react-native-linear-gradient';
 
 import Colors from '../../themes/colors';
+import {
+  INPUT_HEIGHT,
+  INPUT_RADIUS,
+  INPUT_FONT_SIZE,
+  INPUT_PADDING_H,
+  INPUT_PADDING_V,
+} from '../../themes/metrics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useModalMaxHeight } from '../../hooks/useKeyboardHeight';
 import {
@@ -964,10 +971,13 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: Colors.inputBorder,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: Platform.OS === 'ios' ? 12 : 9,
-    fontSize: 14,
+    borderRadius: INPUT_RADIUS,
+    paddingHorizontal: INPUT_PADDING_H,
+    paddingVertical: INPUT_PADDING_V,
+    // Same height as the dropdown (SelectField) on every screen.
+    // minHeight (not height) so multiline remarks can still grow.
+    minHeight: INPUT_HEIGHT,
+    fontSize: INPUT_FONT_SIZE,
     color: Colors.TitleColor,
     backgroundColor: Colors.inputBg,
   },

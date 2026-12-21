@@ -20,9 +20,29 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 
 import colors from '../../themes/colors';
+import { INPUT_HEIGHT, INPUT_RADIUS } from '../../themes/metrics';
 import { FontFamily } from '../../themes/typography';
 import AppLayout from '../../components/AppLayout/AppLayout';
 import { getProfile, updateUserById, uploadImage } from '../../api/auth';
+import usePhotoUpload from '../../hooks/usePhotoUpload';
+
+// Profile photo → /upload/uploadImage (not the trips folder).
+// Demo logins have no backend: keep the local image instead of uploading
+// (a failed upload would block Save and even clear the stored demo token).
+const uploadAvatar = async uri => {
+  try {
+    const token = await AsyncStorage.getItem('authToken');
+    if (!token || token.startsWith('dummy_')) return uri;
+  } catch (_) {
+    return uri;
+  }
+  const result = await uploadImage({
+    uri,
+    name: `profile-${Date.now()}.jpg`,
+    type: 'image/jpeg',
+  });
+  return result?.success && result.imageUrl ? result.imageUrl : null;
+};
 import { setUser } from '../../redux/slice/userSlice';
 import { navigateTo } from '../../navigation/navigationRef';
 import { getUserAvatarUri } from '../../utils/avatar';
@@ -46,6 +66,8 @@ const EditProfileScreen = ({ route, navigation }) => {
   const [photoModal, setPhotoModal] = useState(false);
   const [focusedField, setFocusedField] = useState(null);
   const [saving, setSaving] = useState(false);
+  // Uploads as soon as a new photo is picked; Save waits for it
+  const avatar = usePhotoUpload(uploadAvatar);
 
   const handleChange = (field, value) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -106,6 +128,7 @@ const EditProfileScreen = ({ route, navigation }) => {
           if (uri) {
             setPhotoUri(uri);
             setPhotoChanged(true);
+            avatar.start(uri);
           }
         },
       );
@@ -118,6 +141,7 @@ const EditProfileScreen = ({ route, navigation }) => {
   const removePhoto = () => {
     setPhotoUri(null);
     setPhotoChanged(true);
+    avatar.clear();
     setPhotoModal(false);
   };
 
@@ -141,6 +165,11 @@ const EditProfileScreen = ({ route, navigation }) => {
       return;
     }
 
+    if (photoChanged && photoUri && avatar.uploading) {
+      Alert.alert('Photo Uploading', 'Please wait, the photo is uploading.');
+      return;
+    }
+
     setSaving(true);
     try {
       const token = await AsyncStorage.getItem('authToken');
@@ -153,26 +182,19 @@ const EditProfileScreen = ({ route, navigation }) => {
       };
 
       if (photoChanged) {
-        let avatar = photoUri;
-
-        if (isRealAccount && photoUri) {
-          try {
-            const upload = await uploadImage({
-              uri: photoUri,
-              name: `profile-${Date.now()}.jpg`,
-              type: 'image/jpeg',
-            });
-            if (upload?.success && upload.imageUrl) {
-              avatar = upload.imageUrl;
-            }
-          } catch (uploadError) {
-            console.warn('Avatar upload skipped:', uploadError?.message);
-          }
+        // Real accounts save the uploaded URL (never a local file path)
+        if (isRealAccount && photoUri && !avatar.ready) {
+          Alert.alert(
+            'Photo Not Uploaded',
+            'The photo could not be uploaded. Tap Retry or remove the photo.',
+          );
+          return;
         }
+        const photoUrl = photoUri ? (isRealAccount ? avatar.url : photoUri) : null;
 
-        payload.profilePhoto = avatar || null;
-        payload.avatar = avatar;
-        payload.profileImage = avatar;
+        payload.profilePhoto = photoUrl || null;
+        payload.avatar = photoUrl;
+        payload.profileImage = photoUrl;
       }
 
       // Sync with server for real accounts; demo logins stay on-device.
@@ -358,10 +380,13 @@ const EditProfileScreen = ({ route, navigation }) => {
 
             {/* Actions */}
             <TouchableOpacity
-              style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
+              style={[
+                styles.saveBtn,
+                (saving || avatar.uploading) && styles.saveBtnDisabled,
+              ]}
               activeOpacity={0.8}
-              onPress={handleSave}
-              disabled={saving}
+              onPress={avatar.failed ? avatar.retry : handleSave}
+              disabled={saving || avatar.uploading}
             >
               {saving ? (
                 <ActivityIndicator size="small" color={colors.white} />
@@ -373,7 +398,13 @@ const EditProfileScreen = ({ route, navigation }) => {
                 />
               )}
               <Text style={styles.saveText}>
-                {saving ? 'Saving...' : 'Save Changes'}
+                {saving
+                  ? 'Saving...'
+                  : avatar.uploading
+                  ? 'Uploading photo…'
+                  : avatar.failed
+                  ? 'Photo failed – tap to Retry'
+                  : 'Save Changes'}
               </Text>
             </TouchableOpacity>
 
@@ -627,9 +658,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.inputBg || '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.inputBorder || '#CBD5E1',
-    borderRadius: 9,
+    borderRadius: INPUT_RADIUS,
     paddingHorizontal: 11,
-    minHeight: 46,
+    // Same height as every other input / dropdown in the app
+    minHeight: INPUT_HEIGHT,
   },
 
   inputWrapFocused: {

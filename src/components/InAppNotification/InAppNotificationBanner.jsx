@@ -1,13 +1,25 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Animated,
+  PanResponder,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import colors from '../../themes/colors';
 import { FontFamily } from '../../themes/typography';
-import { hideBanner, markNotificationRead } from '../../redux/slice/notificationSlice';
+import {
+  hideBanner,
+  markNotificationRead,
+} from '../../redux/slice/notificationSlice';
 import { navigationRef } from '../../navigation/navigationRef';
+import { getPrimaryRole } from '../../config/roles';
+import { ROLE, normalizeRole } from '../../utils/workflow';
 
 const VISIBLE_MS = 4500;
 const HIDDEN_Y = -220;
@@ -19,6 +31,11 @@ const HIDDEN_Y = -220;
  */
 const InAppNotificationBanner = () => {
   const banner = useSelector(state => state.notifications?.banner);
+  const isDriver = useSelector(
+    s =>
+      normalizeRole(getPrimaryRole(s.user?.user || s.user?.profile)) ===
+      ROLE.DRIVER,
+  );
   const dispatch = useDispatch();
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(HIDDEN_Y)).current;
@@ -58,7 +75,10 @@ const InAppNotificationBanner = () => {
         if (g.dy < -30) {
           dismiss();
         } else {
-          Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
         }
       },
     }),
@@ -71,7 +91,14 @@ const InAppNotificationBanner = () => {
     dismiss();
     if (navigationRef.isReady()) {
       try {
-        navigationRef.navigate('Notifications');
+        // Driver: trip update → that trip's timeline
+        if (isDriver && banner.tripId) {
+          navigationRef.navigate('DriverTripTimeline', {
+            tripId: banner.tripId,
+          });
+        } else {
+          navigationRef.navigate('Notifications');
+        }
       } catch (error) {
         console.warn('Open notifications failed:', error?.message);
       }
@@ -83,15 +110,24 @@ const InAppNotificationBanner = () => {
   return (
     <Animated.View
       {...panResponder.panHandlers}
-      style={[styles.wrap, { paddingTop: insets.top + 8, transform: [{ translateY }] }]}
+      style={[
+        styles.wrap,
+        { paddingTop: insets.top + 8, transform: [{ translateY }] },
+      ]}
       pointerEvents="box-none"
     >
-      <TouchableOpacity activeOpacity={0.9} onPress={handlePress} style={styles.card}>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={handlePress}
+        style={styles.card}
+      >
         <View style={[styles.icon, urgent && styles.iconUrgent]}>
           <Icon
             name={urgent ? 'bell-alert-outline' : 'bell-outline'}
             size={20}
-            color={urgent ? colors.danger || '#E53935' : colors.primary || '#1E9E3A'}
+            color={
+              urgent ? colors.danger || '#E53935' : colors.primary || '#1E9E3A'
+            }
           />
         </View>
 

@@ -14,6 +14,7 @@ import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
+import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
 import { gateExitAction } from '../../../../utils/gateTrip';
 
 const TodaysEntriesDetailsScreen = ({ navigation, route }) => {
@@ -229,6 +230,35 @@ const TodaysEntriesDetailsScreen = ({ navigation, route }) => {
                 </LinearGradient>
               </TouchableOpacity>
             </View>
+          ) : null}
+          {/* Gate made a mistake? Edit / cancel Gate-In (until TM assigns)
+              or cancel Gate-Out (until the driver reaches the customer) */}
+          {vehicle?.trip?.id ? (
+            <>
+              <TripCorrectionCard
+                tripId={vehicle.trip.id}
+                step="GATE_IN"
+                onEdit={t =>
+                  navigation.navigate('GateInForm', {
+                    mode: 'edit',
+                    tripId: t.id,
+                    number: t.vehicleRegNo || vehicle.number,
+                    type: t.vehicle?.vehicleType || vehicle.type,
+                    tripNumber: t.tripNumber,
+                    driverName: t.driver?.name || vehicle.driver,
+                    companyId: t.companyId || '',
+                    customerId: t.customerId || '',
+                    movement: t.movementCategory || '',
+                  })
+                }
+                onChanged={() => navigation.goBack()}
+              />
+              <TripCorrectionCard
+                tripId={vehicle.trip.id}
+                step="GATE_OUT"
+                onChanged={() => navigation.goBack()}
+              />
+            </>
           ) : null}
         </ScrollView>
       </View>

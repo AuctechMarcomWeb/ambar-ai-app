@@ -1,5 +1,7 @@
 // Transport Manager – Assign to Dispatch Manager (full screen form).
 // Opened from Vehicle Assignment for a GATE_IN_COMPLETE trip → TRIP_ASSIGNED.
+// mode 'edit' (tap an Assigned row): change / cancel the assignment until the
+// Dispatch Manager starts loading.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -12,10 +14,18 @@ import {
   PrimaryButton,
   InfoNote,
 } from '../../../../components/Workflow/WorkflowUI';
-import { assignTripToDispatch } from '../../../../api/trips';
+import {
+  assignTripToDispatch,
+  editTripStep,
+  getTripById,
+} from '../../../../api/trips';
+import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
+import { correctionState } from '../../../../utils/tripCorrection';
 import {
   getDispatchManagers,
   getCustomers,
+  getVendors,
+  getCompanies,
   getUnits,
 } from '../../../../api/masters';
 import { FLOWS, fmtTime, toast } from '../../../../utils/workflow';
@@ -29,81 +39,182 @@ const customerAddress = c =>
 const AssignDispatchScreen = ({ navigation, route }) => {
   const row = route?.params?.row || {};
   const cat = route?.params?.cat || 'Inward';
+  const isInward = cat === 'Inward';
+  const isEdit = route?.params?.mode === 'edit';
+  const t0 = row.trip || {};
+  
+  // Get party info - for INLOADING show vendor/supplier, for OUTLOADING show customer
+  const getPartyDisplay = () => {
+    if (isInward) {
+      // INLOADING - show supplier name
+      return row.vendor?.vendorName || row.supplier || row.vendor?.vendorCode || row.party || '-';
+    } else {
+      // OUTLOADING - show customer name
+      return row.customer?.partyName || row.customer || row.party || '-';
+    }
+  };
+  
+  // Build company + party display
+  const partyDisplay = getPartyDisplay();
+  const companyDisplay = row.company || '-';
+  
+  // Values as assigned (edit mode) – to send only what changed
+  const original = {
+    customerId: t0.customerId || row.customerId || '',
+    deliveryLocation: t0.deliveryLocation || '',
+    dispatchManagerId: t0.dispatchManagerId || '',
+    materialDescription: t0.materialDescription || '',
+    quantity: t0.quantity ?? '',
+    unit: t0.unit || '',
+    assignRemark: t0.assignRemark || '',
+  };
+  const [freshTrip, setFreshTrip] = useState(null);
+  useEffect(() => {
+    if (!isEdit || !row.id) return;
+    getTripById(row.id).then(res => res.success && setFreshTrip(res.data));
+  }, [isEdit, row.id]);
+  const locked =
+    isEdit && !!freshTrip && correctionState(freshTrip, 'ASSIGN') !== 'open';
 
   const [managers, setManagers] = useState([]);
+  const [companies, setCompanies] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [units, setUnits] = useState([]); // Unit master se – no default
   const [mastersLoading, setMastersLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
+    companyId: row.trip?.companyId || row.companyId || '',
     customerId: row.customerId || '',
     customerName: row.customer && row.customer !== '-' ? row.customer : '',
-    location: '',
-    managerId: '',
-    material: '',
-    qty: '',
-    unit: '',
-    remarks: '',
+    location: isEdit ? original.deliveryLocation : '',
+    managerId: isEdit ? original.dispatchManagerId : '',
+    material: isEdit ? original.materialDescription : '',
+    qty: isEdit ? String(original.quantity) : '',
+    unit: isEdit ? original.unit : '',
+    remarks: isEdit ? original.assignRemark : '',
   });
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
   useEffect(() => {
     (async () => {
-      const [managerRes, customerRes, unitRes] = await Promise.all([
+      // For INLOADING, fetch vendors; for OUTLOADING, fetch customers
+      const fetchRes = isInward ? getVendors() : getCustomers();
+      
+      const [managerRes, partyRes, companyRes, unitRes] = await Promise.all([
         getDispatchManagers(),
-        getCustomers(),
+        fetchRes,
+        getCompanies(),
         getUnits(),
       ]);
       const mgrs =
         managerRes.success && Array.isArray(managerRes.data)
           ? managerRes.data
           : [];
-      const custs =
-        customerRes.success && Array.isArray(customerRes.data)
-          ? customerRes.data
+      const parties =
+        partyRes.success && Array.isArray(partyRes.data)
+          ? partyRes.data
+          : [];
+      const comps =
+        companyRes.success && Array.isArray(companyRes.data)
+          ? companyRes.data
           : [];
       setManagers(mgrs);
-      setCustomers(custs);
+      setCustomers(parties);
+      setCompanies(comps);
       if (unitRes.success && Array.isArray(unitRes.data)) {
         setUnits(unitRes.data);
       }
-      // Defaults: first dispatch manager + trip customer's shipping address
-      const tripCustomer = custs.find(c => c.id === row.customerId);
+      
+      // Get company ID from trip
+      const tripCompanyId = row.trip?.companyId || row.companyId || (comps[0]?.id || '');
+      
+      // Defaults: first dispatch manager + trip party's address
+      let defaultLocation = '';
+      if (isInward) {
+        // For inward, get supplier's address with company name
+        const tripVendor = parties.find(v => v.id === row.vendorId);
+        const vendorAddress = tripVendor?.address || '';
+        const companyName = row.company || '';
+        // Format: "Company Name - Supplier Address" or just company if no address
+        defaultLocation = companyName && vendorAddress 
+          ? `${companyName} - ${vendorAddress}` 
+          : (companyName || vendorAddress);
+      } else {
+        // For outward, get customer's shipping address
+        const tripCustomer = parties.find(c => c.id === row.customerId);
+        defaultLocation = customerAddress(tripCustomer);
+      }
+      
       setForm(p => ({
         ...p,
+        companyId: p.companyId || tripCompanyId,
         managerId: p.managerId || mgrs[0]?.id || '',
-        location: p.location || customerAddress(tripCustomer),
+        location: p.location || defaultLocation,
       }));
       setMastersLoading(false);
     })();
-  }, [row.customerId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row.customerId, row.vendorId, row.company, row.companyId, isInward]);
 
   const customerOptions = useMemo(() => {
-    const list = customers.map(c => ({
-      id: c.id,
-      label: c.partyName,
-      sublabel: c.partyCode || c.mobileNumber || '',
-      address: customerAddress(c),
-    }));
-    // Keep the trip's existing customer as an option even if not in the list
-    if (row.customerId && !list.some(o => o.id === row.customerId)) {
+    const list = customers.map(c => {
+      if (isInward) {
+        // For inward, it's vendors
+        return {
+          id: c.id,
+          label: c.vendorName,
+          sublabel: c.vendorCode || c.mobileNumber || '',
+          address: c.address || '',
+        };
+      } else {
+        // For outward, it's customers
+        return {
+          id: c.id,
+          label: c.partyName,
+          sublabel: c.partyCode || c.mobileNumber || '',
+          address: customerAddress(c),
+        };
+      }
+    });
+    
+    // Keep the trip's existing party as an option even if not in the list
+    const partyId = isInward ? row.vendorId : row.customerId;
+    const partyName = isInward ? row.vendor : row.customer;
+    
+    if (partyId && !list.some(o => o.id === partyId)) {
       list.unshift({
-        id: row.customerId,
-        label: row.customer,
-        sublabel: 'Current customer',
+        id: partyId,
+        label: partyName,
+        sublabel: isInward ? 'Current supplier' : 'Current customer',
       });
     }
     return list;
-  }, [customers, row.customerId, row.customer]);
+  }, [customers, row.customerId, row.customer, row.vendorId, row.vendor, isInward]);
+
+  const companyOptions = useMemo(
+    () =>
+      companies.map(c => ({
+        id: c.id,
+        label: c.companyName,
+        sublabel: c.companyCode || '',
+      })),
+    [companies],
+  );
 
   const managerOptions = useMemo(
-    () =>
-      managers.map(m => ({
+    () => {
+      // Filter managers for the selected company
+      let filtered = managers;
+      
+      // If a company is selected, we can filter here if needed
+      // For now, show all managers but could add companyId filtering
+      return filtered.map(m => ({
         id: m.id,
         label: m.name,
         sublabel: m.userId || '',
-      })),
+      }));
+    },
     [managers],
   );
   const unitOptions = useMemo(
@@ -118,7 +229,9 @@ const AssignDispatchScreen = ({ navigation, route }) => {
 
   const save = async () => {
     if (submitting) return;
-    if (!form.location.trim()) return toast('Enter delivery location');
+    if (!form.location.trim()) {
+      return toast(isInward ? 'Enter unloading location' : 'Enter delivery location');
+    }
     if (!form.material.trim()) return toast('Enter material name');
     if (!form.qty.trim() || Number(form.qty) <= 0) {
       return toast('Enter valid quantity');
@@ -132,6 +245,37 @@ const AssignDispatchScreen = ({ navigation, route }) => {
       );
     }
     if (!form.unit) return toast('Select a unit');
+
+    if (isEdit) {
+      const current = {
+        customerId: form.customerId,
+        deliveryLocation: form.location.trim(),
+        dispatchManagerId: manager.id,
+        materialDescription: form.material.trim(),
+        quantity: Number(form.qty),
+        unit: form.unit,
+        assignRemark: form.remarks.trim(),
+      };
+      const changes = Object.fromEntries(
+        Object.entries(current).filter(
+          ([k, v]) => String(v ?? '') !== String(original[k] ?? '') && v !== '',
+        ),
+      );
+      if (!Object.keys(changes).length)
+        return toast('No changes · कोई बदलाव नहीं');
+      setSubmitting(true);
+      const res = await editTripStep({
+        tripId: row.id,
+        step: 'ASSIGN',
+        ...changes,
+      });
+      setSubmitting(false);
+      if (!res.success) {
+        return Alert.alert('Update Failed', res.message || 'Please try again.');
+      }
+      toast('Assignment updated · असाइनमेंट बदला गया');
+      return navigation.goBack();
+    }
 
     setSubmitting(true);
     const result = await assignTripToDispatch({
@@ -159,17 +303,44 @@ const AssignDispatchScreen = ({ navigation, route }) => {
   return (
     <FormScreen
       navigation={navigation}
-      title="Assign to Dispatch"
+      title={
+        isEdit
+          ? 'Edit Assignment'
+          : isInward
+          ? 'Assign for Unloading'
+          : 'Assign to Dispatch'
+      }
       onBack={goBack}
       footer={
-        <PrimaryButton
-          label={submitting ? 'Assigning...' : 'Send to Dispatch Manager'}
-          icon="send"
-          disabled={submitting || mastersLoading}
-          onPress={save}
-        />
+        locked ? null : (
+          <PrimaryButton
+            label={
+              submitting
+                ? isEdit
+                  ? 'Saving...'
+                  : 'Assigning...'
+                : isEdit
+                ? 'Save changes · सेव करें'
+                : isInward
+                ? 'Send for Unloading'
+                : 'Send to Dispatch Manager'
+            }
+            icon={isEdit ? 'content-save-outline' : 'send'}
+            disabled={submitting || mastersLoading}
+            onPress={save}
+          />
+        )
       }
     >
+      {isEdit ? (
+        <TripCorrectionCard
+          tripId={row.id}
+          step="ASSIGN"
+          trip={freshTrip || undefined}
+          onChanged={() => navigation.goBack()}
+          style={styles.correction}
+        />
+      ) : null}
       <View style={styles.hero}>
         <View style={styles.heroIcon}>
           <MaterialCommunityIcons
@@ -192,34 +363,61 @@ const AssignDispatchScreen = ({ navigation, route }) => {
         </View>
       </View>
 
-      <SectionCard title="Customer & Delivery" icon="map-marker-outline">
+      <SectionCard
+        title={isInward ? 'Party & Unloading' : 'Customer & Delivery'}
+        icon="map-marker-outline"
+      >
         {mastersLoading ? (
           <ActivityIndicator color={colors.primary} style={styles.loader} />
         ) : null}
+        
+        {/* Show Company + Party info */}
+        <View style={styles.infoRow}>
+          <View style={styles.infoPart}>
+            <Text style={styles.infoLabel}>Company</Text>
+            <Text style={styles.infoValue}>{companyDisplay}</Text>
+          </View>
+          <View style={styles.infoPart}>
+            <Text style={styles.infoLabel}>{isInward ? 'Supplier' : 'Customer'}</Text>
+            <Text style={styles.infoValue}>{partyDisplay}</Text>
+          </View>
+        </View>
+        
         <SelectField
-          label="Customer"
+          label="Company"
+          required
+          icon="factory"
+          value={form.companyId}
+          placeholder="Select Company"
+          options={companyOptions}
+          emptyText="No companies available"
+          onSelect={o => set('companyId', o.id)}
+        />
+        
+        <SelectField
+          label={isInward ? 'Supplier / Party' : 'Customer'}
           icon="account-tie-outline"
-          value={form.customerId}
+          value={isInward ? row.vendorId : form.customerId}
           displayValue={form.customerName}
-          placeholder="Select customer"
+          placeholder={isInward ? 'Select supplier / party' : 'Select customer'}
           options={customerOptions}
           onSelect={o => {
             set('customerId', o.id);
             set('customerName', o.label);
-            // Shipping address auto-fill (user can edit it)
+            // Auto-fill address (user can edit it)
             if (o.address) set('location', o.address);
           }}
         />
         <Field
-          label="Delivery location"
+          label={isInward ? 'Unloading location' : 'Delivery location'}
           required
           value={form.location}
           onChangeText={v => set('location', v)}
-          placeholder="Customer site / city"
+          placeholder={isInward ? 'Warehouse / factory yard' : 'Customer site / city'}
           multiline
         />
         <SelectField
-          label="Dispatch Manager"
+          label={isInward ? 'Unloading Manager (Dispatch)' : 'Dispatch Manager'}
           required
           icon="account-hard-hat-outline"
           value={form.managerId}
@@ -232,7 +430,7 @@ const AssignDispatchScreen = ({ navigation, route }) => {
 
       <SectionCard title="Material" icon="package-variant" tone="gold">
         <Field
-          label={cat === 'Outward' ? 'Material description' : 'Material description'}
+          label="Material description"
           required
           value={form.material}
           onChangeText={v => set('material', v)}
@@ -271,8 +469,9 @@ const AssignDispatchScreen = ({ navigation, route }) => {
       </SectionCard>
 
       <InfoNote icon="bell-ring-outline" tone="blue">
-        {managerName || 'Dispatch Manager'} gets notified and loading starts
-        from the Material Loading screen.
+        {managerName || 'Dispatch Manager'} gets notified and{' '}
+        {isInward ? 'unloading starts from the Material Unloading' : 'loading starts from the Material Loading'}{' '}
+        screen.
       </InfoNote>
     </FormScreen>
   );
@@ -310,6 +509,29 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11, fontWeight: '700', color: colors.white },
   loader: { paddingVertical: 6 },
   qtyRow: { flexDirection: 'row', gap: 10 },
+  correction: { marginTop: 0 },
+  infoRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral.border,
+  },
+  infoPart: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  infoValue: {
+    fontSize: 14,
+    color: colors.TitleColor,
+    fontWeight: '700',
+  },
 });
 
 export default AssignDispatchScreen;

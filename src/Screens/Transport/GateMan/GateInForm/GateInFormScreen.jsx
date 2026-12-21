@@ -18,19 +18,23 @@ import {
   SectionCard,
   PrimaryButton,
 } from '../../../../components/Workflow/WorkflowUI';
-import { gateIn, gateEntry } from '../../../../api/trips';
+import { gateIn, gateEntry, editTripStep } from '../../../../api/trips';
 import {
   getCompanies,
   getCustomers,
+  getVendors,
   getGateDrivers,
 } from '../../../../api/masters';
 import {
   MOVEMENT_OPTIONS,
-  askForPhoto,
   formatGateTime,
   movementLabel,
-  uploadGatePhoto,
 } from '../../../../utils/gateTrip';
+import usePhotoUpload from '../../../../hooks/usePhotoUpload';
+import PhotoField, {
+  photoBlocksSubmit,
+  photoButtonLabel,
+} from '../../../../components/PhotoField/PhotoField';
 import {
   GATE_WAIT_LIMIT,
   fmtDur,
@@ -47,9 +51,12 @@ const MOVEMENT_SELECT = MOVEMENT_OPTIONS.map(m => ({
 const GateInFormScreen = ({ navigation, route }) => {
   const p = route?.params || {};
   const isDirect = p.mode === 'direct';
+  // 'edit' = correct a Gate-In already done (until the Transport Manager assigns)
+  const isEdit = p.mode === 'edit';
 
   const [companies, setCompanies] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [vendors, setVendors] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [mastersLoading, setMastersLoading] = useState(true);
 
@@ -57,17 +64,18 @@ const GateInFormScreen = ({ navigation, route }) => {
   const [driverName, setDriverName] = useState(p.driverName || '');
   const [companyId, setCompanyId] = useState(p.companyId || '');
   const [customerId, setCustomerId] = useState(p.customerId || '');
+  const [vendorId, setVendorId] = useState(p.vendorId || '');
   const [movement, setMovement] = useState(p.movement || '');
-  const [photo, setPhoto] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
-  const [photoUploading, setPhotoUploading] = useState(false);
+  // Optional gate photo – uploads as soon as it is picked
+  const photo = usePhotoUpload();
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const [companyRes, customerRes, driverRes] = await Promise.all([
+      const [companyRes, customerRes, vendorRes, driverRes] = await Promise.all([
         getCompanies(),
         getCustomers(),
+        getVendors(),
         isDirect ? getGateDrivers() : Promise.resolve(null),
       ]);
       if (companyRes?.success) {
@@ -75,6 +83,9 @@ const GateInFormScreen = ({ navigation, route }) => {
       }
       if (customerRes?.success) {
         setCustomers(Array.isArray(customerRes.data) ? customerRes.data : []);
+      }
+      if (vendorRes?.success) {
+        setVendors(Array.isArray(vendorRes.data) ? vendorRes.data : []);
       }
       if (driverRes?.success) {
         setDrivers(Array.isArray(driverRes.data) ? driverRes.data : []);
@@ -101,6 +112,16 @@ const GateInFormScreen = ({ navigation, route }) => {
       })),
     [customers],
   );
+  
+  const vendorOptions = useMemo(
+    () =>
+      vendors.map(v => ({
+        id: v.id,
+        label: v.vendorName || v.vendorCode || 'Supplier',
+        sublabel: v.mobile ? `Mobile ${v.mobile}` : 'Supplier',
+      })),
+    [vendors],
+  );
   const driverOptions = useMemo(
     () =>
       drivers
@@ -121,26 +142,6 @@ const GateInFormScreen = ({ navigation, route }) => {
     ? minsSince(new Date(p.arrivedAt).getTime())
     : null;
 
-  const handlePickPhoto = async () => {
-    const uri = await askForPhoto();
-    if (!uri) return;
-
-    setPhoto(uri);
-    setPhotoUrl('');
-    setPhotoUploading(true);
-    const url = await uploadGatePhoto(uri);
-    setPhotoUploading(false);
-
-    if (url) {
-      setPhotoUrl(url);
-    } else {
-      Alert.alert(
-        'Photo Upload Failed',
-        'Photo selected but not uploaded. It will retry on Confirm Entry.',
-      );
-    }
-  };
-
   const goBack = useCallback(() => {
     if (submitting) return;
     navigation.goBack();
@@ -154,39 +155,79 @@ const GateInFormScreen = ({ navigation, route }) => {
     if (!companyId) {
       return Alert.alert('Company Required', 'Please select a company first.');
     }
-    if (!customerId) {
-      return Alert.alert(
-        'Customer Required',
-        'Please select a customer first.',
-      );
-    }
     if (!movement) {
       return Alert.alert(
         'Movement Required',
         'Please select a movement category.',
       );
     }
-    if (photoUploading) {
-      return Alert.alert('Photo Uploading', 'Photo is uploading, please wait.');
+    // Validate movement-specific party field
+    if (movement === 'INLOADING' && !vendorId) {
+      return Alert.alert(
+        'Supplier Required',
+        'Please select a supplier for inward trips.',
+      );
+    }
+    if (movement === 'OUTLOADING' && !customerId) {
+      return Alert.alert(
+        'Customer Required',
+        'Please select a customer for outward trips.',
+      );
+    }
+    if (photoBlocksSubmit(photo, false)) {
+      return toast('Wait for the photo upload, or remove it');
     }
 
     setSubmitting(true);
     try {
-      // Photo is optional: upload only if one was picked
-      const gateInPhoto = photo
-        ? photoUrl || (await uploadGatePhoto(photo))
-        : null;
-      if (photo && !gateInPhoto) {
-        Alert.alert('Photo Upload Failed', 'Could not upload gate photo.');
-        return;
-      }
+      // Photo is optional: already uploaded when it was picked
+      const gateInPhoto = photo.ready ? photo.url : null;
 
+      // Build request object based on movement type
       const common = {
         companyId,
-        customerId,
         movementCategory: movement,
         ...(gateInPhoto ? { gateInPhoto } : {}),
       };
+
+      // Add party ID based on movement type
+      if (movement === 'INLOADING') {
+        common.vendorId = vendorId;
+      } else {
+        common.customerId = customerId;
+      }
+
+      if (isEdit) {
+        // Send only what changed; the server logs before → after
+        const original = {
+          companyId: p.companyId,
+          customerId: p.customerId,
+          vendorId: p.vendorId,
+          movementCategory: p.movement,
+        };
+        const current = { companyId, customerId, vendorId, movementCategory: movement };
+        const changes = Object.fromEntries(
+          Object.entries(current).filter(([k, v]) => v !== original[k]),
+        );
+        if (gateInPhoto) changes.gateInPhoto = gateInPhoto;
+        if (!Object.keys(changes).length) {
+          toast('No changes · कोई बदलाव नहीं');
+          return;
+        }
+        const res = await editTripStep({
+          tripId: p.tripId,
+          step: 'GATE_IN',
+          ...changes,
+        });
+        if (!res.success) {
+          Alert.alert('Update Failed', res.message || 'Please try again.');
+          return;
+        }
+        toast('Gate-In updated · गेट-इन बदला गया');
+        navigation.goBack();
+        return;
+      }
+
       const result = isDirect
         ? await gateEntry({ ...common, vehicleId: p.vehicleId, driverId })
         : await gateIn({ ...common, tripId: p.tripId });
@@ -203,8 +244,8 @@ const GateInFormScreen = ({ navigation, route }) => {
         driver: driverName || '-',
         tripNumber: result.data?.tripNumber || p.tripNumber || '',
         company: companyName || '-',
-        customer: customerName || '-',
-        location: customerName,
+        customer: movement === 'INLOADING' ? (vendorOptions.find(v => v.id === vendorId)?.label || '-') : customerName || '-',
+        location: movement === 'INLOADING' ? (vendorOptions.find(v => v.id === vendorId)?.label || '-') : customerName,
         movementCategory: movement,
         movementLabel: movementLabel(movement),
       };
@@ -231,7 +272,7 @@ const GateInFormScreen = ({ navigation, route }) => {
     }
   };
 
-  const busy = submitting || photoUploading;
+  const busy = submitting || photoBlocksSubmit(photo, false);
 
   const details = [
     ['account', 'Driver', driverName || '-'],
@@ -252,16 +293,18 @@ const GateInFormScreen = ({ navigation, route }) => {
   return (
     <FormScreen
       navigation={navigation}
-      title="Gate-In Entry"
+      title={isEdit ? 'Edit Gate-In' : 'Gate-In Entry'}
       onBack={goBack}
       footer={
         <PrimaryButton
           label={
             submitting
               ? 'Saving...'
-              : photoUploading
-              ? 'Uploading photo...'
-              : 'Confirm Entry'
+              : photoButtonLabel(
+                  photo,
+                  false,
+                  isEdit ? 'Save changes · सेव करें' : 'Confirm Entry',
+                )
           }
           icon="check-circle-outline"
           onPress={handleConfirm}
@@ -288,11 +331,17 @@ const GateInFormScreen = ({ navigation, route }) => {
         <View
           style={[
             styles.badge,
-            { backgroundColor: isDirect ? colors.success : colors.warning },
+            {
+              backgroundColor: isEdit
+                ? colors.accent
+                : isDirect
+                ? colors.success
+                : colors.warning,
+            },
           ]}
         >
           <Text style={styles.badgeText}>
-            {isDirect ? 'Direct Entry' : 'Arrived'}
+            {isEdit ? 'Editing' : isDirect ? 'Direct Entry' : 'Arrived'}
           </Text>
         </View>
       </View>
@@ -329,15 +378,6 @@ const GateInFormScreen = ({ navigation, route }) => {
           onSelect={o => setCompanyId(o.id)}
         />
         <SelectField
-          label="Customer"
-          required
-          icon="account-tie-outline"
-          value={customerId}
-          placeholder="Select Customer"
-          options={customerOptions}
-          onSelect={o => setCustomerId(o.id)}
-        />
-        <SelectField
           label="Movement Category"
           required
           icon="swap-horizontal"
@@ -346,50 +386,32 @@ const GateInFormScreen = ({ navigation, route }) => {
           options={MOVEMENT_SELECT}
           onSelect={o => setMovement(o.id)}
         />
+        <SelectField
+          label={movement === 'INLOADING' ? 'Supplier' : 'Customer'}
+          required
+          icon={movement === 'INLOADING' ? 'truck-delivery-outline' : 'account-tie-outline'}
+          value={movement === 'INLOADING' ? vendorId : customerId}
+          placeholder={movement === 'INLOADING' ? 'Select Supplier' : 'Select Customer'}
+          options={movement === 'INLOADING' ? vendorOptions : customerOptions}
+          emptyText={movement === 'INLOADING' ? 'No suppliers available' : 'No customers available'}
+          onSelect={(o) => {
+            if (movement === 'INLOADING') {
+              setVendorId(o.id);
+              setCustomerId('');
+            } else {
+              setCustomerId(o.id);
+              setVendorId('');
+            }
+          }}
+        />
 
-        <Text style={styles.label}>Gate-In Photo (optional)</Text>
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={handlePickPhoto}
-          disabled={busy}
-          style={styles.photoRow}
-        >
-          {photo ? (
-            <Image source={{ uri: photo }} style={styles.photoThumb} />
-          ) : (
-            <MaterialCommunityIcons
-              name="camera-plus-outline"
-              size={22}
-              color={colors.textMuted}
-            />
-          )}
-          <View style={styles.flex}>
-            <Text
-              style={[styles.photoText, !photo && styles.placeholder]}
-              numberOfLines={1}
-            >
-              {photo
-                ? photoUploading
-                  ? 'Uploading photo...'
-                  : photoUrl
-                  ? 'Photo uploaded ✓'
-                  : 'Photo selected'
-                : 'Capture / upload gate photo'}
-            </Text>
-            <Text style={styles.photoHint} numberOfLines={1}>
-              Take a photo or choose from gallery
-            </Text>
-          </View>
-          {photoUploading ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <MaterialCommunityIcons
-              name={photo ? 'check-circle-outline' : 'chevron-right'}
-              size={20}
-              color={photo ? colors.success : colors.textSecondary}
-            />
-          )}
-        </TouchableOpacity>
+        <PhotoField
+          photo={photo}
+          label={isEdit ? 'New Gate-In photo (only to replace)' : 'Gate-In Photo'}
+          title="Gate Photo"
+          placeholder="Capture / upload gate photo"
+          disabled={submitting}
+        />
       </SectionCard>
 
       <SectionCard title="Trip Info" icon="information-outline" tone="blue">
@@ -440,33 +462,6 @@ const styles = StyleSheet.create({
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   badgeText: { fontSize: 11, fontWeight: '700', color: colors.textInverse },
   loader: { paddingVertical: 6 },
-  label: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.labelColor || colors.SecondTitleColor,
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  photoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.cardColorLight,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 60,
-  },
-  photoThumb: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-  },
-  photoText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-  placeholder: { color: colors.placeHolderColor, fontWeight: '400' },
-  photoHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   dRow: {
     flexDirection: 'row',
     alignItems: 'center',

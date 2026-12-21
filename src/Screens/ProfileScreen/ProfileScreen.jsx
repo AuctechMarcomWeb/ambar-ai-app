@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -57,10 +58,15 @@ const ProfileScreen = ({ route }) => {
   const dispatch = useDispatch();
   const storedUser = useSelector(state => state.user?.user);
 
-  // Profile API is not called repeatedly here — data comes from Redux/cache.
-  // The API is called once on login/app start (RootNavigation bootstrap),
-  // and again after an update when EditProfile saves.
-  // Redux user is the live source of truth; route params only seed it.
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const source = {
     ...(route?.params?.user || {}),
     ...(storedUser || {}),
@@ -68,7 +74,6 @@ const ProfileScreen = ({ route }) => {
 
   const user = {
     name: source.name || 'User',
-    // Backend sends user.roles[] as an array — show the primary role's label
     role: ROLE_LABELS[getPrimaryRole(source)] || source.role || 'Team Member',
     employeeId:
       source.employeeId || source.userId || source.id || 'Not Available',
@@ -77,13 +82,13 @@ const ProfileScreen = ({ route }) => {
     department: toDisplayText(source.department) || 'Not Available',
     facility: toDisplayText(source.facility) || 'Not Available',
     shift: toDisplayText(source.shift) || 'Not Available',
-    // Backend sends `profilePhoto`; invalid/garbage values are ignored.
     avatar: getUserAvatarUri(source),
   };
 
   const avatarUri = user.avatar || null;
 
   const handleBack = () => {
+    if (isLoggingOut) return;
     if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
@@ -92,11 +97,14 @@ const ProfileScreen = ({ route }) => {
   };
 
   const handleEditProfile = () => {
+    if (isLoggingOut) return;
     const userToEdit = { ...user };
     try {
-      // Local stack navigate + root ref, so the route resolves in nested navigators too.
-      navigation?.navigate?.('EditProfile', { user: userToEdit });
-      navigateTo('EditProfile', { user: userToEdit });
+      if (navigation?.navigate) {
+        navigation.navigate('EditProfile', { user: userToEdit });
+      } else {
+        navigateTo('EditProfile', { user: userToEdit });
+      }
     } catch (error) {
       console.warn('Edit profile navigation error:', error?.message);
       Alert.alert('Error', 'Could not open the edit profile screen.');
@@ -104,6 +112,8 @@ const ProfileScreen = ({ route }) => {
   };
 
   const handleLogout = () => {
+    if (isLoggingOut) return;
+
     Alert.alert(
       'Logout',
       'Are you sure you want to log out?',
@@ -113,10 +123,14 @@ const ProfileScreen = ({ route }) => {
           text: 'Logout',
           style: 'destructive',
           onPress: async () => {
+            setIsLoggingOut(true);
             try {
               await performLogout(dispatch);
             } catch (error) {
               console.error('Logout error:', error?.message);
+              if (isMountedRef.current) {
+                setIsLoggingOut(false);
+              }
               Alert.alert('Error', 'Could not log out. Please try again.');
             }
           },
@@ -171,6 +185,7 @@ const ProfileScreen = ({ route }) => {
           <TouchableOpacity
             style={styles.headerBtn}
             onPress={handleBack}
+            disabled={isLoggingOut}
             activeOpacity={0.75}
           >
             <Icon name="arrow-left" size={22} color={colors.white} />
@@ -188,7 +203,6 @@ const ProfileScreen = ({ route }) => {
         >
           {/* Profile Card */}
           <View style={styles.profileCard}>
-            {/* Profile Image */}
             <View style={styles.avatarWrap}>
               <View style={styles.avatarCircle}>
                 {avatarUri ? (
@@ -208,6 +222,7 @@ const ProfileScreen = ({ route }) => {
               <TouchableOpacity
                 style={styles.avatarEdit}
                 activeOpacity={0.8}
+                disabled={isLoggingOut}
                 onPress={handleEditProfile}
                 accessibilityLabel="Edit profile"
               >
@@ -215,7 +230,6 @@ const ProfileScreen = ({ route }) => {
               </TouchableOpacity>
             </View>
 
-            {/* User Information */}
             <View style={styles.profileInfo}>
               <Text style={styles.userName} numberOfLines={1}>
                 {user.name}
@@ -228,6 +242,7 @@ const ProfileScreen = ({ route }) => {
               <TouchableOpacity
                 style={styles.editButton}
                 activeOpacity={0.75}
+                disabled={isLoggingOut}
                 onPress={handleEditProfile}
               >
                 <Icon
@@ -276,13 +291,27 @@ const ProfileScreen = ({ route }) => {
 
           {/* Logout */}
           <TouchableOpacity
-            style={styles.logoutBtn}
+            style={[styles.logoutBtn, isLoggingOut && styles.logoutBtnDisabled]}
             activeOpacity={0.8}
+            disabled={isLoggingOut}
             onPress={handleLogout}
           >
-            <Icon name="logout" size={19} color={colors.danger || '#E53935'} />
+            {isLoggingOut ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.danger || '#E53935'}
+              />
+            ) : (
+              <Icon
+                name="logout"
+                size={19}
+                color={colors.danger || '#E53935'}
+              />
+            )}
 
-            <Text style={styles.logoutText}>Logout</Text>
+            <Text style={styles.logoutText}>
+              {isLoggingOut ? 'Logging out...' : 'Logout'}
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -386,12 +415,6 @@ const styles = StyleSheet.create({
 
   avatarPlaceholderIcon: {
     opacity: 0.85,
-  },
-
-  avatarText: {
-    fontSize: 25,
-    fontWeight: '700',
-    color: colors.accent || '#5B2FC9',
   },
 
   profileInfo: {
@@ -512,6 +535,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
+  },
+
+  logoutBtnDisabled: {
+    opacity: 0.7,
   },
 
   logoutText: {

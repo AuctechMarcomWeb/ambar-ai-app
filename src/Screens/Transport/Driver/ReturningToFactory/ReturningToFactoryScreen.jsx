@@ -32,6 +32,14 @@ const ReturningToFactoryScreen = ({ navigation }) => {
 
   // UNLOADING_COMPLETE → RETURN_TO_FACTORY → (reached) TRIP_COMPLETE
   const returning = trip?.status === 'RETURN_TO_FACTORY';
+  const canStart = !returning && trip?.status === 'UNLOADING_COMPLETE';
+
+  // Timing of each step (only what is recorded)
+  const timings = [
+    ['Unloaded at', trip?.unloadingAt],
+    ['Return started', trip?.returnToFactoryAt],
+    ['Factory reached', trip?.tripCompleteAt],
+  ].filter(([, at]) => at);
 
   const handleStartReturn = async () => {
     if (loading) return;
@@ -90,7 +98,9 @@ const ReturningToFactoryScreen = ({ navigation }) => {
             </View>
             <Text style={styles.headerTitle}>Returning to Factory</Text>
             <Text style={styles.headerSubtitle}>
-              Unloading completed. Begin return journey.
+              {returning
+                ? 'On the way back. Tap when you reach the factory.'
+                : 'Unloading completed. Begin return journey.'}
             </Text>
           </View>
 
@@ -178,15 +188,42 @@ const ReturningToFactoryScreen = ({ navigation }) => {
                 <Text style={styles.statusValue}>Factory Premises</Text>
               </View>
             </View>
+            {timings.map(([label, at]) => (
+              <React.Fragment key={label}>
+                <View style={styles.divider} />
+                <View style={styles.infoRow}>
+                  <MaterialCommunityIcons
+                    name="clock-outline"
+                    size={18}
+                    color={colors.textSecondary}
+                    style={styles.infoIcon}
+                  />
+                  <View style={styles.infoTextWrap}>
+                    <Text style={styles.infoLabel}>{label}</Text>
+                    <Text style={styles.infoValue}>
+                      {new Date(at).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                  </View>
+                </View>
+              </React.Fragment>
+            ))}
           </View>
           </View>
+        </ScrollView>
 
-          {/* Start Return Button */}
+        {/* Action stays fixed at the bottom – always visible */}
+        <View style={styles.footer}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={handleStartReturn}
-            disabled={loading}
-            style={styles.returnBtn}
+            disabled={loading || !(returning || canStart)}
+            style={[
+              styles.returnBtn,
+              (loading || !(returning || canStart)) && styles.returnBtnOff,
+            ]}
           >
             <LinearGradient
               colors={colors.gradients.navy}
@@ -200,19 +237,21 @@ const ReturningToFactoryScreen = ({ navigation }) => {
                 ) : (
                   <>
                     <MaterialCommunityIcons
-                      name="road-variant"
+                      name={returning ? 'factory' : 'road-variant'}
                       size={20}
                       color={colors.textInverse}
                     />
                     <Text style={styles.btnText}>
-                      {returning ? 'Reached Factory – Close Trip' : 'Start Return to Factory'}
+                      {returning
+                        ? 'Arrived at Factory – End Trip'
+                        : 'Start Return to Factory'}
                     </Text>
                   </>
                 )}
               </View>
             </LinearGradient>
           </TouchableOpacity>
-        </ScrollView>
+        </View>
       </View>
     </AppLayout>
   );
@@ -340,6 +379,13 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily?.regular || undefined,
     color: colors.textPrimary,
   },
+  footer: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral.border,
+  },
   returnBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -349,6 +395,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     width: '100%',
   },
+  returnBtnOff: { opacity: 0.5 },
   returnGradient: {
     flex: 1,
     flexDirection: 'row',

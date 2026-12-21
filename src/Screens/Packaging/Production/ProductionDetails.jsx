@@ -10,6 +10,7 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import BackHeader from '../../../components/BackHeader/BackHeader';
 import Colors from '../../../themes/colors';
+import { INPUT_HEIGHT, INPUT_RADIUS } from '../../../themes/metrics';
 import { FontFamily, FontSize } from '../../../themes/typography';
 import AppLayout from '../../../components/AppLayout/AppLayout';
 
@@ -321,10 +322,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.inputBg,
     borderWidth: 1,
     borderColor: Colors.inputBorder,
-    borderRadius: 8,
+    borderRadius: INPUT_RADIUS,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginVertical: 8,
+    // Same size as every other screen's input / dropdown
+    minHeight: INPUT_HEIGHT,
     fontSize: FontSize.sm,
     fontFamily: FontFamily.regular,
     color: Colors.textPrimary,

@@ -14,6 +14,13 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import colors from '../../themes/colors';
+import {
+  INPUT_HEIGHT,
+  INPUT_RADIUS,
+  INPUT_FONT_SIZE,
+  INPUT_PADDING_H,
+  CONTROL_HEIGHT,
+} from '../../themes/metrics';
 import { useModalKeyboard } from '../../hooks/useKeyboardHeight';
 
 // Show a search box only when the list is long
@@ -194,14 +201,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cardColorLight,
     borderWidth: 1,
     borderColor: colors.inputBorder,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 48,
+    borderRadius: INPUT_RADIUS,
+    paddingHorizontal: INPUT_PADDING_H,
+    // Same height as the input box (WorkflowUI Field)
+    height: INPUT_HEIGHT,
   },
   rowDisabled: { opacity: 0.6 },
   rowText: {
     flex: 1,
-    fontSize: 14,
+    fontSize: INPUT_FONT_SIZE,
     fontWeight: '600',
     color: colors.textPrimary,
   },
@@ -232,14 +240,14 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: colors.inputBorder,
-    borderRadius: 10,
+    borderRadius: INPUT_RADIUS,
     paddingHorizontal: 10,
-    height: 42,
+    height: CONTROL_HEIGHT,
     marginBottom: 6,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: INPUT_FONT_SIZE,
     color: colors.textPrimary,
     paddingVertical: 0,
   },

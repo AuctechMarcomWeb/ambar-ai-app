@@ -4,6 +4,8 @@ import { apiErrorMessage, createAxiosInstance } from './apiConfig';
 const companyApi = createAxiosInstance('companies');
 // Backend: ambar-ai-backend/routes/customer.routes.js → /api/v1/customers
 const customerApi = createAxiosInstance('customers');
+// Backend: ambar-ai-backend/routes/vendor.routes.js → /api/v1/vendors
+const vendorApi = createAxiosInstance('vendors');
 // Backend: ambar-ai-backend/routes/user.routes.js → /api/v1/users
 const userApi = createAxiosInstance('users');
 // Backend: ambar-ai-backend/routes/unit.routes.js → /api/v1/units
@@ -61,6 +63,15 @@ export const getCustomers = (params = {}) =>
   });
 
 /**
+ * Vendors/Suppliers list (for Inward trips).
+ * @param {Record<string, string | number | undefined>} [params]
+ */
+export const getVendors = (params = {}) =>
+  get(vendorApi, '/', {
+    params: { isPagination: 'false', status: 'ACTIVE', ...params },
+  });
+
+/**
  * Active Dispatch Managers list (Transport Manager assign flow).
  */
 export const getDispatchManagers = () => get(userApi, '/dispatch-managers');
@@ -98,6 +109,7 @@ export const getLocations = (params = {}) =>
 export default {
   getCompanies,
   getCustomers,
+  getVendors,
   getDispatchManagers,
   getUnits,
   getGateVehicles,

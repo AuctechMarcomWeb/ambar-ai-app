@@ -564,6 +564,7 @@ const styles = StyleSheet.create({
     borderColor: '#D5DDD8',
     borderRadius: 10,
     paddingHorizontal: 12,
+    justifyContent: 'space-between',
   },
 
   fieldIcon: {
@@ -575,6 +576,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.base,
     fontFamily: FontFamily.regular,
     color: '#111827',
+    marginVertical: 0,
   },
 
   placeholderText: {
@@ -583,7 +585,7 @@ const styles = StyleSheet.create({
 
   input: {
     flex: 1,
-    height: '100%',
+    height: 46,
     fontSize: FontSize.base,
     fontFamily: FontFamily.regular,
     color: '#111827',

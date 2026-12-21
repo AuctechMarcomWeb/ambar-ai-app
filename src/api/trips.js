@@ -106,6 +106,12 @@ export const gateEntry = payload => post('/gate-entry', payload);
  */
 export const gateOut = payload => post('/gate-out', payload);
 
+/**
+ * Force-end a trip (by Gate Man or Admin)
+ * @param {{ tripId: string, reason?: string }} payload
+ */
+export const forceEndTrip = payload => post('/force-end-trip', payload);
+
 /* ── Transport Manager (TRANSPORT_MANAGER / ADMIN / SUPERADMIN) */
 
 /**
@@ -223,6 +229,20 @@ export const getTripsByStatus = async (statuses = [], params = {}) => {
  */
 export const getTripById = tripId => get(`/${tripId}`);
 
+/* ── Corrections: edit / cancel your own step (before the next role acts) ── */
+
+/**
+ * @param {{ tripId: string, step: 'GATE_IN'|'ASSIGN'|'LOADING'|'BILL',
+ *   reason?: string, [field: string]: any }} payload  only the changed fields
+ */
+export const editTripStep = payload => post('/edit-step', payload);
+
+/**
+ * @param {{ tripId: string, step: 'GATE_IN'|'ASSIGN'|'LOADING'|'BILL'|'GATE_OUT',
+ *   reason: string }} payload
+ */
+export const undoTripStep = payload => post('/undo-step', payload);
+
 export default {
   arrivedAtFactory,
   updateDriverStatus,
@@ -231,6 +251,7 @@ export default {
   gateIn,
   gateEntry,
   gateOut,
+  forceEndTrip,
   acknowledgeTripDelay,
   assignTripToDispatch,
   startTripLoading,
@@ -240,4 +261,6 @@ export default {
   getTrips,
   getTripsByStatus,
   getTripById,
+  editTripStep,
+  undoTripStep,
 };

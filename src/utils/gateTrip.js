@@ -69,6 +69,16 @@ export const tripCompanyName = trip => trip?.company?.companyName || '-';
 
 export const tripCustomerName = trip => trip?.customer?.partyName || '-';
 
+export const tripVendorName = trip => trip?.vendor?.vendorName || '-';
+
+export const tripPartyName = trip => {
+  // For INLOADING show vendor, for OUTLOADING show customer
+  if (trip?.movementCategory === 'INLOADING') {
+    return tripVendorName(trip);
+  }
+  return tripCustomerName(trip);
+};
+
 export const startOfTodayISO = () => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -91,6 +101,17 @@ export const buildPhotoFile = uri => {
   const mimeType =
     ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
   return { uri, name: fileName, type: mimeType };
+};
+
+// Camera photos are 3–5 MB at full size. 1280px / 0.6 → ~150–300 KB: clear
+// enough for a bill or number plate, and uploads in a second or two.
+export const PHOTO_OPTIONS = {
+  mediaType: 'photo',
+  quality: 0.6,
+  maxWidth: 1280,
+  maxHeight: 1280,
+  includeBase64: false,
+  saveToPhotos: false,
 };
 
 const capturePhoto = async type => {
@@ -116,7 +137,7 @@ const capturePhoto = async type => {
     }
   }
 
-  const response = await fn({ mediaType: 'photo', quality: 0.7 });
+  const response = await fn(PHOTO_OPTIONS);
   if (response?.didCancel) return null;
   if (response?.errorCode) {
     Alert.alert('Photo', response?.errorMessage || 'Unable to select photo.');
@@ -135,17 +156,28 @@ export const askForPhoto = (title = 'Gate Photo') =>
     ]);
   });
 
-// Local file → Cloudinary URL (trips folder). Already-remote URLs pass through.
-export const uploadGatePhoto = async uri => {
-  if (!uri) return null;
-  if (/^https?:\/\//i.test(uri)) return uri;
-  if (!isImageUri(uri)) return null;
+// One upload per photo: calling again for the same file (e.g. "start now in
+// the background" and later "Confirm") reuses the same request / result.
+const uploadCache = new Map();
 
-  const upload = await uploadPhoto(buildPhotoFile(uri), 'trips');
-  if (!upload?.success || !upload?.imageUrl) {
-    return null;
-  }
-  return upload.imageUrl;
+// Local file → Cloudinary URL (trips folder). Already-remote URLs pass through.
+export const uploadGatePhoto = uri => {
+  if (!uri) return Promise.resolve(null);
+  if (/^https?:\/\//i.test(uri)) return Promise.resolve(uri);
+  if (!isImageUri(uri)) return Promise.resolve(null);
+  if (uploadCache.has(uri)) return uploadCache.get(uri);
+
+  const job = uploadPhoto(buildPhotoFile(uri), 'trips')
+    .then(upload =>
+      upload?.success && upload?.imageUrl ? upload.imageUrl : null,
+    )
+    .catch(() => null)
+    .then(url => {
+      if (!url) uploadCache.delete(uri); // failed → next call retries
+      return url;
+    });
+  uploadCache.set(uri, job);
+  return job;
 };
 
 /* ── Private / guest vehicles (GateVisit, no trip) ───────────── */

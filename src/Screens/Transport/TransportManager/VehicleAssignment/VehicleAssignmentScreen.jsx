@@ -34,12 +34,15 @@ import {
   InfoNote,
 } from '../../../../components/Workflow/WorkflowUI';
 import { acknowledgeTripDelay } from '../../../../api/trips';
+import { correctionState } from '../../../../utils/tripCorrection';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import {
   tripVehicleNumber,
   tripDriverName,
   tripCompanyName,
   tripCustomerName,
+  tripVendorName,
+  tripPartyName,
 } from '../../../../utils/gateTrip';
 
 const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
@@ -61,7 +64,10 @@ const toRow = trip => ({
   driver: tripDriverName(trip),
   company: tripCompanyName(trip),
   customer: tripCustomerName(trip),
+  vendor: tripVendorName(trip),
+  party: tripPartyName(trip),  // Shows vendor for INLOADING, customer for OUTLOADING
   customerId: trip.customerId || trip.customer?.id || '',
+  vendorId: trip.vendorId || trip.vendor?.id || '',
   movementCategory: trip.movementCategory || '',
   gateInAt: trip.gateInAt || trip.arrivedAtFactoryAt || trip.createdAt,
   ts: tripTime(trip.gateInAt || trip.arrivedAtFactoryAt || trip.createdAt),
@@ -76,7 +82,7 @@ const toRow = trip => ({
 
 const VehicleAssignmentScreen = ({ navigation, route }) => {
   const now = useNow();
-  const [cat, setCat] = useState(route?.params?.cat || 'Inward');
+  const [cat, setCat] = useState(route?.params?.cat || 'Outward');
   const [search, setSearch] = useState('');
   const [ackFor, setAckFor] = useState(null);
   const [ackReason, setAckReason] = useState('');
@@ -169,9 +175,9 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
 
   return (
     <SubShell navigation={navigation} title="Vehicle Assignment">
-      {/* Outward / Inward */}
+      {/* Outward / Inward tabs – Outward first */}
       <View style={styles.seg}>
-        {['Inward', 'Outward'].map(k => {
+        {['Outward', 'Inward'].map(k => {
           const on = k === cat;
           const n = vehicles.filter(
             v =>
@@ -277,9 +283,9 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
                     ]}
                   >
                     <MaterialCommunityIcons
-                      name={FLOWS[cat].icon}
+                      name={v.movementCategory === 'OUTLOADING' ? 'truck-delivery-outline' : 'package-down'}
                       size={20}
-                      color={FLOWS[cat].color}
+                      color={cat === 'Outward' ? colors.primary : colors.info}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -347,7 +353,19 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
       <SectionCard title="Assigned" icon="clipboard-check-outline" tone="green">
         {assigned.length ? (
           assigned.map(v => (
-            <View key={v.id} style={styles.assRow}>
+            // Tap → edit / cancel the assignment (until loading starts)
+            <TouchableOpacity
+              key={v.id}
+              activeOpacity={0.8}
+              style={styles.assRow}
+              onPress={() =>
+                navigation.navigate('AssignDispatch', {
+                  row: v,
+                  cat,
+                  mode: 'edit',
+                })
+              }
+            >
               <View style={{ flex: 1 }}>
                 <Text style={styles.no}>{v.no}</Text>
                 <Text style={styles.meta} numberOfLines={1}>
@@ -360,8 +378,12 @@ const VehicleAssignmentScreen = ({ navigation, route }) => {
                   {v.assignedAt ? fmtTime(tripTime(v.assignedAt)) : '-'}
                 </Text>
               </View>
-              <Pill label="Assigned" tone="blue" />
-            </View>
+              {correctionState(v.trip, 'ASSIGN') === 'open' ? (
+                <Pill label="Edit ✎" tone="blue" />
+              ) : (
+                <Pill label="Loading 🔒" tone="gold" />
+              )}
+            </TouchableOpacity>
           ))
         ) : (
           <EmptyState icon="clipboard-outline" text="No assignments yet" />
@@ -448,7 +470,7 @@ const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 12,
     paddingHorizontal: 12,
-    height: 50,
+    height: 48,
     marginBottom: 12,
   },
   searchInput: {

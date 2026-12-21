@@ -1,5 +1,6 @@
 // Accounts – Billing & Invoice (real /trips API)
-// LOADING_COMPLETE (invoice pending) → record invoice → BILL_GENERATED → Gate "Vehicle Exit"
+// OUTLOADING: LOADING_COMPLETE (invoice pending) → record invoice → BILL_GENERATED → Gate "Vehicle Exit"
+// INLOADING: Dispatch marks complete → BILL_GENERATED (direct, skips here) but can still view/acknowledge
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
@@ -36,16 +37,22 @@ import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import {
   tripVehicleNumber,
   tripCompanyName,
-  tripCustomerName,
   tripDriverName,
+  tripPartyName,
 } from '../../../../utils/gateTrip';
 
 import { useModalKeyboard } from '../../../../hooks/useKeyboardHeight';
+
+const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
 const BILL_SLA = FLOWS.Outward.sla[2]; // 30 min
 const DONE_STATUSES = ['BILL_GENERATED', 'GATE_OUT_COMPLETE'];
 const TABS = [
   { key: 'pending', label: 'Invoice Pending', icon: 'file-clock-outline' },
   { key: 'done', label: 'Sent to Gate', icon: 'file-check-outline' },
+];
+const CATEGORY_TABS = [
+  { key: 'Outward', label: 'Outward', icon: 'truck-delivery-outline' },
+  { key: 'Inward', label: 'Inward', icon: 'package-down' },
 ];
 
 const toRow = trip => {
@@ -54,11 +61,13 @@ const toRow = trip => {
     .find(l => l.action === 'ACKNOWLEDGE_DELAY');
   return {
     id: trip.id,
+    trip,
     status: trip.status,
+    movementCategory: trip.movementCategory || 'OUTLOADING',
     no: tripVehicleNumber(trip),
     tripNumber: trip.tripNumber || '-',
     co: tripCompanyName(trip),
-    cu: tripCustomerName(trip),
+    cu: tripPartyName(trip), // Uses vendor for INLOADING, customer for OUTLOADING
     driver: tripDriverName(trip),
     location: trip.deliveryLocation || '',
     material: trip.actualMaterial || trip.materialDescription || '',
@@ -73,6 +82,8 @@ const toRow = trip => {
     billRemark: trip.billRemark || '',
     invoiceAt: tripTime(trip.billGeneratedAt),
     billBy: trip.billGeneratedByUser?.name || '',
+    // Add vendor/supplier for INLOADING trips
+    vendor: trip.vendor || null,
     // Delay ack only counts once loading is complete (TM/DM acks happen earlier)
     ack:
       trip.delayAcknowledgedAt &&
@@ -90,6 +101,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
   // Modals: scroll inside + stay above the keyboard
   const modalKb = useModalKeyboard(0.86);
   const now = useNow();
+  const [cat, setCat] = useState(route?.params?.cat || 'Outward');
   const [tab, setTab] = useState(route?.params?.tab || 'pending');
   // Tab can be set by Record Invoice on return (`at` re-triggers same tab)
   useEffect(() => {
@@ -108,7 +120,16 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
       fetchTripsByStatus(['LOADING_COMPLETE']),
       fetchTripsByStatus(DONE_STATUSES),
     ]);
-    setRows([...pendingTrips, ...doneTrips].map(toRow));
+    // INLOADING trips go straight to BILL_GENERATED after unloading complete
+    // They skip LOADING_COMPLETE, so we fetch them separately and treat as pending
+    // (Accounts can still record/edit invoice photos for them)
+    const inwardPending = await fetchTripsByStatus(['BILL_GENERATED']);
+    const allTrips = [...pendingTrips, ...doneTrips, ...(inwardPending || [])];
+    // Deduplicate by id
+    const uniqueTrips = Array.from(
+      new Map(allTrips.map(t => [t.id, t])).values()
+    );
+    setRows(uniqueTrips.map(toRow));
     setLoading(false);
   }, []);
 
@@ -126,24 +147,32 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
 
   const { pending, done } = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    const list = rows.filter(
-      v =>
-        !q ||
-        [v.no, v.cu, v.material, v.invoice, v.tripNumber].some(x =>
-          String(x || '')
-            .toLowerCase()
-            .includes(q),
-        ),
-    );
+    const list = rows
+      .filter(
+        v =>
+          v.movementCategory === CAT_MOVEMENT[cat] &&
+          (!q ||
+            [v.no, v.cu, v.material, v.invoice, v.tripNumber].some(x =>
+              String(x || '')
+                .toLowerCase()
+                .includes(q),
+            )),
+      );
     return {
       pending: list
-        .filter(v => v.status === 'LOADING_COMPLETE')
+        .filter(v => 
+          v.status === 'LOADING_COMPLETE' ||
+          (v.movementCategory === 'INLOADING' && v.status === 'BILL_GENERATED' && !v.invoice)
+        )
         .sort((a, b) => a.ts - b.ts),
       done: list
-        .filter(v => DONE_STATUSES.includes(v.status))
+        .filter(v => 
+          DONE_STATUSES.includes(v.status) ||
+          (v.movementCategory === 'INLOADING' && v.status === 'BILL_GENERATED' && v.invoice)
+        )
         .sort((a, b) => b.invoiceAt - a.invoiceAt),
     };
-  }, [rows, searchText]);
+  }, [rows, searchText, cat]);
 
   const list = tab === 'pending' ? pending : done;
   // Invoice form / details is a full screen
@@ -188,6 +217,46 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
             />
           }
         >
+          {/* Category tabs – Outward / Inward */}
+          <View style={styles.categoryTabsRow}>
+            {CATEGORY_TABS.map(k => {
+              const on = k.key === cat;
+              const n = rows.filter(
+                v => v.movementCategory === CAT_MOVEMENT[k.key],
+              ).length;
+              return (
+                <TouchableOpacity
+                  key={k.key}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setCat(k.key);
+                    setTab('pending');
+                  }}
+                  style={[styles.categoryTabBtn, on && styles.categoryTabOn]}
+                >
+                  <MaterialCommunityIcons
+                    name={FLOWS[k.key].icon}
+                    size={17}
+                    color={on ? colors.white : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.categoryTabText,
+                      on && { color: colors.white },
+                    ]}
+                  >
+                    {k.label}
+                  </Text>
+                  {n ? (
+                    <View style={styles.badgeDot}>
+                      <Text style={styles.badgeDotText}>{n}</Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           {/* Search */}
           <View style={styles.searchSection}>
             <View style={styles.searchCard}>
@@ -504,7 +573,42 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 28 },
-  searchSection: { marginBottom: 12, marginTop: 12 },
+  categoryTabsRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.cardColor,
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 12,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: colors.neutral.border,
+  },
+  categoryTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 11,
+  },
+  categoryTabOn: { backgroundColor: colors.accent },
+  categoryTabText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: colors.textSecondary,
+  },
+  badgeDot: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeDotText: { fontSize: 10, fontWeight: '800', color: colors.white },
+  searchSection: { marginBottom: 12 },
   searchCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -513,7 +617,7 @@ const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 54,
+    height: 48,
   },
   searchIcon: { marginRight: 10 },
   searchInput: {
@@ -729,7 +833,7 @@ const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 10,
     paddingHorizontal: 12,
-    height: 46,
+    height: 48,
     gap: 8,
     marginBottom: 8,
   },

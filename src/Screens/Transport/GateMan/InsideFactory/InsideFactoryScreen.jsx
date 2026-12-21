@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 54,
+    height: 48,
   },
   searchIcon: {
     marginRight: 10,

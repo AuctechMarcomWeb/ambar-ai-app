@@ -17,16 +17,27 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';
+import {
+  INPUT_HEIGHT,
+  INPUT_RADIUS,
+  INPUT_PADDING_H,
+  INPUT_PADDING_V,
+} from '../../../../themes/metrics';
 import AppLayout from '../../../../components/AppLayout/AppLayout';
 import BackHeader from '../../../../components/BackHeader/BackHeader';
 import { getMyActiveTrip, updateDriverStatus } from '../../../../api/trips';
-import { askForPhoto, uploadGatePhoto } from '../../../../utils/gateTrip';
+import usePhotoUpload from '../../../../hooks/usePhotoUpload';
+import PhotoField, {
+  photoBlocksSubmit,
+  photoButtonLabel,
+} from '../../../../components/PhotoField/PhotoField';
 
 const UnloadingCompletedScreen = ({ navigation }) => {
   const [actualQuantity, setActualQuantity] = useState('');
   const [remarks, setRemarks] = useState('');
   const [customerOTP, setCustomerOTP] = useState('');
-  const [photos, setPhotos] = useState([]);
+  // Required proof photo – uploads as soon as it is picked
+  const photo = usePhotoUpload();
   const [loading, setLoading] = useState(false);
   const [trip, setTrip] = useState(null);
 
@@ -35,12 +46,6 @@ const UnloadingCompletedScreen = ({ navigation }) => {
       getMyActiveTrip().then(res => setTrip(res.success ? res.data : null));
     }, []),
   );
-
-  // Backend stores a single unloading photo – the latest photo is used
-  const handlePhotoUpload = async () => {
-    const uri = await askForPhoto('Unloading Photo');
-    if (uri) setPhotos([uri]);
-  };
 
   const handleSubmitUnloading = async () => {
     if (loading) return;
@@ -59,18 +64,19 @@ const UnloadingCompletedScreen = ({ navigation }) => {
       Alert.alert('Error', 'Please enter actual delivered quantity');
       return;
     }
-    if (!photos.length) {
-      Alert.alert('Photo Required', 'Please upload unloading proof photo');
+    if (photoBlocksSubmit(photo, true)) {
+      Alert.alert(
+        'Photo Required',
+        photo.uploading
+          ? 'Photo is uploading, please wait.'
+          : 'Please add the unloading proof photo (wait until it is uploaded).',
+      );
       return;
     }
+    const photoUrl = photo.url;
 
     setLoading(true);
     try {
-      const photoUrl = await uploadGatePhoto(photos[0]);
-      if (!photoUrl) {
-        Alert.alert('Upload Failed', 'Could not upload photo. Try again.');
-        return;
-      }
       const note = [
         `Delivered qty: ${actualQuantity.trim()}`,
         remarks.trim(),
@@ -187,43 +193,26 @@ const UnloadingCompletedScreen = ({ navigation }) => {
                 />
               </View>
 
-              {/* Photos */}
-              <View style={styles.inputRow}>
-                <MaterialCommunityIcons
-                  name="camera"
-                  size={18}
-                  color={colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <View style={styles.photoSection}>
-                  <TouchableOpacity
-                    onPress={handlePhotoUpload}
-                    style={styles.photoBtn}
-                  >
-                    <MaterialCommunityIcons
-                      name="image-plus"
-                      size={20}
-                      color={colors.primary}
-                    />
-                    <Text style={styles.photoText}>Upload Unloading Photo</Text>
-                  </TouchableOpacity>
-                  {photos.length > 0 && (
-                    <View style={styles.photoPreview}>
-                      <Text style={styles.photoCount}>
-                        {photos.length} photo(s) uploaded
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
+              {/* Proof photo (required) */}
+              <PhotoField
+                photo={photo}
+                label="Unloading photo"
+                required
+                title="Unloading Photo"
+                placeholder="Upload unloading photo"
+                disabled={loading}
+              />
             </View>
 
             {/* Submit Button */}
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleSubmitUnloading}
-              disabled={loading}
-              style={styles.submitBtn}
+              disabled={loading || photoBlocksSubmit(photo, true)}
+              style={[
+                styles.submitBtn,
+                (loading || photoBlocksSubmit(photo, true)) && styles.submitOff,
+              ]}
             >
               <LinearGradient
                 colors={colors.gradients.green}
@@ -245,7 +234,11 @@ const UnloadingCompletedScreen = ({ navigation }) => {
                         color={colors.textInverse}
                       />
                       <Text style={styles.btnText}>
-                        Confirm Unloading Completed
+                        {photoButtonLabel(
+                          photo,
+                          true,
+                          'Confirm Unloading Completed',
+                        )}
                       </Text>
                     </>
                   )}
@@ -260,6 +253,7 @@ const UnloadingCompletedScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  submitOff: { opacity: 0.5 },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -300,18 +294,20 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: colors.cardColorLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    borderRadius: INPUT_RADIUS,
+    paddingHorizontal: INPUT_PADDING_H,
+    paddingVertical: INPUT_PADDING_V,
+    // Same height as the dropdowns on this screen
+    minHeight: INPUT_HEIGHT,
     fontSize: FontSize?.md || 15,
     fontFamily: FontFamily?.regular || undefined,
     color: colors.textPrimary,
   },
   inputMultiline: {
     backgroundColor: colors.cardColorLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    borderRadius: INPUT_RADIUS,
+    paddingHorizontal: INPUT_PADDING_H,
+    paddingVertical: INPUT_PADDING_V,
     fontSize: FontSize?.md || 15,
     fontFamily: FontFamily?.regular || undefined,
     color: colors.textPrimary,
