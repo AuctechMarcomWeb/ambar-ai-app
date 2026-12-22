@@ -1,6 +1,7 @@
 // Accounts – Billing & Invoice (real /trips API)
 // OUTLOADING: LOADING_COMPLETE (invoice pending) → record invoice → BILL_GENERATED → Gate "Vehicle Exit"
-// INLOADING: Dispatch marks complete → BILL_GENERATED (direct, skips here) but can still view/acknowledge
+// INLOADING: Dispatch marks unloading complete → BILL_GENERATED (ready for exit).
+//   It shows here as pending until Accounts records the supplier invoice + photo.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
@@ -33,7 +34,12 @@ import {
   toast,
 } from '../../../../utils/workflow';
 import { acknowledgeTripDelay } from '../../../../api/trips';
-import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
+import {
+  fetchTripsByStatus,
+  fetchBillPendingTrips,
+  isInwardInvoicePending,
+  tripTime,
+} from '../../../../utils/tripDashboard';
 import {
   tripVehicleNumber,
   tripCompanyName,
@@ -106,7 +112,8 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
   // Tab can be set by Record Invoice on return (`at` re-triggers same tab)
   useEffect(() => {
     if (route?.params?.tab) setTab(route.params.tab);
-  }, [route?.params?.tab, route?.params?.at]);
+    if (route?.params?.cat) setCat(route.params.cat);
+  }, [route?.params?.tab, route?.params?.cat, route?.params?.at]);
   const [searchText, setSearchText] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -116,15 +123,12 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
   const [ackReason, setAckReason] = useState('');
 
   const load = useCallback(async () => {
+    // Pending = outward LOADING_COMPLETE + inward trips without an invoice
     const [pendingTrips, doneTrips] = await Promise.all([
-      fetchTripsByStatus(['LOADING_COMPLETE']),
+      fetchBillPendingTrips(),
       fetchTripsByStatus(DONE_STATUSES),
     ]);
-    // INLOADING trips go straight to BILL_GENERATED after unloading complete
-    // They skip LOADING_COMPLETE, so we fetch them separately and treat as pending
-    // (Accounts can still record/edit invoice photos for them)
-    const inwardPending = await fetchTripsByStatus(['BILL_GENERATED']);
-    const allTrips = [...pendingTrips, ...doneTrips, ...(inwardPending || [])];
+    const allTrips = [...pendingTrips, ...doneTrips];
     // Deduplicate by id
     const uniqueTrips = Array.from(
       new Map(allTrips.map(t => [t.id, t])).values()
@@ -160,15 +164,13 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
       );
     return {
       pending: list
-        .filter(v => 
-          v.status === 'LOADING_COMPLETE' ||
-          (v.movementCategory === 'INLOADING' && v.status === 'BILL_GENERATED' && !v.invoice)
+        .filter(
+          v => v.status === 'LOADING_COMPLETE' || isInwardInvoicePending(v.trip),
         )
         .sort((a, b) => a.ts - b.ts),
       done: list
-        .filter(v => 
-          DONE_STATUSES.includes(v.status) ||
-          (v.movementCategory === 'INLOADING' && v.status === 'BILL_GENERATED' && v.invoice)
+        .filter(
+          v => DONE_STATUSES.includes(v.status) && !isInwardInvoicePending(v.trip),
         )
         .sort((a, b) => b.invoiceAt - a.invoiceAt),
     };
@@ -370,7 +372,9 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
                 </Text>
                 <Text style={styles.emptySubtitle}>
                   {tab === 'pending'
-                    ? 'Vehicles appear here after Dispatch completes loading.'
+                    ? cat === 'Inward'
+                      ? 'Inward vehicles appear here after unloading, to add the invoice.'
+                      : 'Vehicles appear here after Dispatch completes loading.'
                     : 'Recorded invoices show here.'}
                 </Text>
               </View>
@@ -392,7 +396,8 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
                         {v.material || 'Material'} • {v.co}
                       </Text>
                       <Text style={styles.vehicleDriver}>
-                        Customer: {v.cu || '-'}
+                        {v.movementCategory === 'INLOADING' ? 'Supplier' : 'Customer'}:{' '}
+                        {v.cu || '-'}
                       </Text>
                       {tab === 'pending' ? (
                         <Text
@@ -401,7 +406,8 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
                             late && { color: colors.danger },
                           ]}
                         >
-                          Loaded {v.loadedQty || '-'} {v.unit || ''} • Waiting{' '}
+                          {v.movementCategory === 'INLOADING' ? 'Unloaded' : 'Loaded'}{' '}
+                          {v.loadedQty || '-'} {v.unit || ''} • Waiting{' '}
                           {fmtDur(m)}
                         </Text>
                       ) : (

@@ -132,12 +132,60 @@ const VehicleEntryScreen = ({ navigation, route }) => {
   // override = driver picked on the Add Vehicle screen (direct entry only)
   const handleVehiclePress = (vehicle, override = null) => {
     if (vehicle.gateState === 'ON_TRIP') {
+      const statusText = String(vehicle.tripStatus).replace(/_/g, ' ');
+
+      // End Trip is offered only after the bill is generated
+      if (vehicle.tripStatus !== 'BILL_GENERATED') {
+        Alert.alert(
+          'Vehicle On Trip',
+          `${vehicle.number} is on trip ${vehicle.tripNumber} (${statusText}). The trip can be ended only after the bill is generated.`,
+          [{ text: 'OK', onPress: () => setSelectedVehicle(null) }],
+        );
+        return;
+      }
+
+      const endTrip = async () => {
+        setSubmitting(true);
+        try {
+          const result = await forceEndTrip({
+            tripId: vehicle.trip.id,
+            reason: 'Force ended by Gate Man from Vehicle Entry',
+          });
+          if (!result.success) {
+            Alert.alert('Error', result.message || 'Could not end trip');
+            return;
+          }
+          // Show it as Available right away, then sync with the server
+          setVehicles(prev =>
+            prev
+              .map(v =>
+                v.id === vehicle.id
+                  ? {
+                      ...v,
+                      gateState: 'AVAILABLE',
+                      trip: null,
+                      tripNumber: '',
+                      tripStatus: '',
+                    }
+                  : v,
+              )
+              .sort(
+                (a, b) =>
+                  (GATE_STATE[a.gateState]?.order ?? 9) -
+                    (GATE_STATE[b.gateState]?.order ?? 9) ||
+                  a.number.localeCompare(b.number),
+              ),
+          );
+          toast(`${vehicle.number} trip ended – vehicle is Available`);
+          await loadData();
+        } finally {
+          setSubmitting(false);
+        }
+      };
+
       Alert.alert(
-        'Vehicle On Trip',
-        `${vehicle.number} is on trip ${vehicle.tripNumber} (${String(vehicle.tripStatus).replace(
-          /_/g,
-          ' ',
-        )}). Do you want to end this trip?`,
+        'Bill Generated',
+        `${vehicle.number} (trip ${vehicle.tripNumber}) has its bill generated. Do gate-out from Vehicle Exit, or end this trip.`,
         [
           {
             text: 'Cancel',
@@ -145,26 +193,34 @@ const VehicleEntryScreen = ({ navigation, route }) => {
             style: 'cancel',
           },
           {
-            text: 'End Trip',
-            onPress: async () => {
+            text: 'Go to Vehicle Exit',
+            onPress: () => {
               setSelectedVehicle(null);
-              setSubmitting(true);
-              try {
-                const result = await forceEndTrip({
-                  tripId: vehicle.trip.id,
-                  reason: 'Force ended by Gate Man from Vehicle Entry',
-                });
-                if (!result.success) {
-                  Alert.alert('Error', result.message || 'Could not end trip');
-                  return;
-                }
-                toast(`${vehicle.number} trip ended`);
-                loadData(); // Refresh list
-              } finally {
-                setSubmitting(false);
-              }
+              navigation.navigate('VehicleExit', {
+                search: vehicle.number,
+                at: Date.now(),
+              });
             },
+          },
+          {
+            text: 'End Trip',
             style: 'destructive',
+            onPress: () => {
+              setSelectedVehicle(null);
+              // Second step: confirm before ending
+              Alert.alert(
+                'Confirm End Trip',
+                `Are you sure you want to end trip ${vehicle.tripNumber} of ${vehicle.number}? This cannot be undone.`,
+                [
+                  { text: 'No', style: 'cancel' },
+                  {
+                    text: 'Yes, End Trip',
+                    style: 'destructive',
+                    onPress: endTrip,
+                  },
+                ],
+              );
+            },
           },
         ],
       );

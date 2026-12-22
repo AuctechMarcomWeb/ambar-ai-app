@@ -1,5 +1,7 @@
 // Accounts – Record Invoice (full screen, opened from Billing & Invoice).
 // LOADING_COMPLETE → invoice no. + photo (+ remark) → BILL_GENERATED → Gate "Vehicle Exit".
+// INLOADING (unloaded, already sent to Gate) without an invoice → same form opens
+// directly (no Edit needed); saving only records the invoice, the status stays.
 // For already billed trips it shows the recorded invoice (read only).
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
@@ -20,10 +22,20 @@ import PhotoField, {
   photoButtonLabel,
 } from '../../../../components/PhotoField/PhotoField';
 import { fmtTime, toast } from '../../../../utils/workflow';
+import { isInwardInvoicePending } from '../../../../utils/tripDashboard';
 
 const RecordInvoiceScreen = ({ navigation, route }) => {
   const row = route?.params?.row || {};
-  const isPending = row.status === 'LOADING_COMPLETE';
+  const isInward = row.movementCategory === 'INLOADING';
+  const isPending =
+    row.status === 'LOADING_COMPLETE' ||
+    isInwardInvoicePending(row.trip || { ...row, billNumber: row.invoice });
+  const backTo = tab =>
+    navigation.popTo('BillingInvoice', {
+      tab,
+      cat: isInward ? 'Inward' : 'Outward',
+      at: Date.now(),
+    });
   // Correct a recorded bill (until the Gate does Gate-Out)
   const [fixing, setFixing] = useState(false);
   const showForm = isPending || fixing;
@@ -70,7 +82,7 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
       });
       if (!res.success) return toast(res.message || 'Could not update bill');
       toast('Bill updated – Gate notified · बिल बदला गया');
-      navigation.popTo('BillingInvoice', { tab: 'done', at: Date.now() });
+      backTo('done');
     } finally {
       setSubmitting(false);
     }
@@ -92,9 +104,13 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
       });
       if (!res.success) return toast(res.message || 'Could not save invoice');
 
-      toast(`Invoice ${form.billNumber.trim()} saved – ${row.no} sent to Gate`);
+      toast(
+        isInward
+          ? `Invoice ${form.billNumber.trim()} saved for ${row.no}`
+          : `Invoice ${form.billNumber.trim()} saved – ${row.no} sent to Gate`,
+      );
       // Back to the list on the "Sent to Gate" tab
-      navigation.popTo('BillingInvoice', { tab: 'done', at: Date.now() });
+      backTo('done');
     } finally {
       setSubmitting(false);
     }
@@ -118,6 +134,8 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
                     photoRequired,
                     fixing
                       ? 'Save changes · सेव करें'
+                      : isInward
+                      ? 'Save Invoice'
                       : 'Save Invoice & Send to Gate',
                   )
             }
@@ -150,9 +168,9 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
           [row.movementCategory === 'INLOADING' ? 'Supplier' : 'Customer', row.cu],
           ['Location', row.location],
           ['Material', row.material],
-          ['Loaded Qty', `${row.loadedQty || '-'} ${row.unit || ''}`],
+          [isInward ? 'Unloaded Qty' : 'Loaded Qty', `${row.loadedQty || '-'} ${row.unit || ''}`],
           ['Dispatch Mgr', row.as],
-          ['Loaded at', row.loadedAt ? fmtTime(row.loadedAt) : '-'],
+          [isInward ? 'Unloaded at' : 'Loaded at', row.loadedAt ? fmtTime(row.loadedAt) : '-'],
         ].map(([l, val]) => (
           <View key={l} style={styles.dRow}>
             <Text style={styles.dLbl}>{l}</Text>
@@ -216,12 +234,7 @@ const RecordInvoiceScreen = ({ navigation, route }) => {
           tripId={row.id}
           step="BILL"
           onEdit={startFix}
-          onChanged={() =>
-            navigation.popTo('BillingInvoice', {
-              tab: 'pending',
-              at: Date.now(),
-            })
-          }
+          onChanged={() => backTo('pending')}
         />
       ) : null}
     </FormScreen>

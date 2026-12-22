@@ -1,6 +1,7 @@
 // Accounts – bills still to be made.
 // Tabs:
-//   pending → LOADING_COMPLETE (loaded by Dispatch, bill not made yet). Tap → BillingInvoice.
+//   pending → LOADING_COMPLETE (loaded by Dispatch, bill not made yet) + inward
+//             trips without an invoice. Tap → BillingInvoice.
 //   loading → TRIP_ASSIGNED (still loading, will come to Accounts next). View only.
 // Opened from: "Loaded by Dispatch → All", "Loaded – Bill Pending", "Under Loading".
 import React, { useCallback, useEffect, useState } from 'react';
@@ -10,10 +11,15 @@ import TripListView from '../../../../components/TripList/TripListView';
 import { fmtDur } from '../../../../utils/workflow';
 import {
   fetchTripsByStatus,
+  fetchBillPendingTrips,
   minsSinceTrip,
   sortByTimeAsc,
 } from '../../../../utils/tripDashboard';
-import { tripVehicleNumber, tripCustomerName } from '../../../../utils/gateTrip';
+import {
+  tripVehicleNumber,
+  tripCustomerName,
+  tripPartyName,
+} from '../../../../utils/gateTrip';
 
 const LATE_MINS = 60; // same as AccountsDashboard
 const TABS = [
@@ -35,7 +41,7 @@ const BillPendingScreen = ({ navigation, route }) => {
 
   const load = useCallback(async () => {
     const [pending, underLoading] = await Promise.all([
-      fetchTripsByStatus(['LOADING_COMPLETE']),
+      fetchBillPendingTrips(),
       fetchTripsByStatus(['TRIP_ASSIGNED']),
     ]);
     setData({
@@ -71,15 +77,23 @@ const BillPendingScreen = ({ navigation, route }) => {
 
     const mins = minsSinceTrip(loadedAt(trip));
     const late = mins > LATE_MINS;
+    const inward = trip.movementCategory === 'INLOADING';
     return {
       id: trip.id,
       title,
-      subtitle: `${tripCustomerName(trip)} • ${trip.tripNumber || ''}`,
-      meta: `Loaded ${fmtDur(mins)} ago • tap to make bill`,
-      badge: late ? 'Late' : 'Bill',
-      tone: late ? 'red' : 'gold',
-      icon: late ? 'clock-alert-outline' : 'file-document-alert-outline',
+      subtitle: `${inward ? tripPartyName(trip) : tripCustomerName(trip)} • ${trip.tripNumber || ''}`,
+      meta: inward
+        ? `Inward • unloaded ${fmtDur(mins)} ago • tap to add invoice`
+        : `Loaded ${fmtDur(mins)} ago • tap to make bill`,
+      badge: inward ? 'Inward' : late ? 'Late' : 'Bill',
+      tone: inward ? 'blue' : late ? 'red' : 'gold',
+      icon: inward
+        ? 'package-down'
+        : late
+        ? 'clock-alert-outline'
+        : 'file-document-alert-outline',
       route: 'BillingInvoice',
+      params: { cat: inward ? 'Inward' : 'Outward', tab: 'pending', at: Date.now() },
     };
   });
 

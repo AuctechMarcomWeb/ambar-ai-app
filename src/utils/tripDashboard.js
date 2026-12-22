@@ -10,6 +10,28 @@ export const fetchTripsByStatus = async statuses => {
   return rowsOf(await getTrips({ isPagination: 'false', status }));
 };
 
+// Inward trips skip LOADING_COMPLETE (unloading → BILL_GENERATED, ready for
+// exit), so Accounts still has to record the supplier invoice for them.
+export const isInwardInvoicePending = t =>
+  t?.movementCategory === 'INLOADING' &&
+  ['BILL_GENERATED', 'TRIP_COMPLETE'].includes(t?.status) &&
+  !t?.billNumber;
+
+// Accounts "bill pending": outward loaded (LOADING_COMPLETE) + inward without invoice
+export const fetchBillPendingTrips = async () => {
+  const [loaded, inward] = await Promise.all([
+    fetchTripsByStatus(['LOADING_COMPLETE']),
+    rowsOf(
+      await getTrips({
+        isPagination: 'false',
+        status: 'BILL_GENERATED,TRIP_COMPLETE',
+        movementCategory: 'INLOADING',
+      }),
+    ),
+  ]);
+  return [...loaded, ...inward.filter(isInwardInvoicePending)];
+};
+
 // Trips in the given statuses whose `dateField` (e.g. billGeneratedAt) is today.
 // Backend filters by dateField; the local filter keeps it correct either way.
 export const fetchTripsToday = async (statuses, dateField) => {

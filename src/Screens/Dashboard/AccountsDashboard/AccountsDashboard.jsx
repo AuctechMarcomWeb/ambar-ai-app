@@ -9,6 +9,7 @@ import { fmtDur, fmtTime } from '../../../utils/workflow';
 import {
   BILLED_STATUSES,
   fetchTripsByStatus,
+  fetchBillPendingTrips,
   fetchTripsToday,
   minsSinceTrip,
   sortByTimeAsc,
@@ -33,7 +34,7 @@ const AccountsDashboard = ({ navigation }) => {
 
   const load = useCallback(async () => {
     const [pending, loading, billedToday] = await Promise.all([
-      fetchTripsByStatus(['LOADING_COMPLETE']),
+      fetchBillPendingTrips(),
       fetchTripsByStatus(['TRIP_ASSIGNED']),
       fetchTripsToday(BILLED_STATUSES, 'billGeneratedAt'),
     ]);
