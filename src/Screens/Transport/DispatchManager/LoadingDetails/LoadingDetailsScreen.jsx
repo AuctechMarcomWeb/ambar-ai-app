@@ -1,14 +1,17 @@
 // Dispatch Manager – Loading details (full screen, opened from Material Loading).
 // TRIP_ASSIGNED: edit TM details · start loading · complete with actual material/qty/photo.
 // Completed trips: read-only summary.
+// Only Dispatch can start / complete / edit. Transport Manager (and others)
+// see the same screen read-only.
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useSelector } from 'react-redux';
 
 import colors from '../../../../themes/colors';
 import { useNow } from '../../../../hooks/useWorkflow';
 import {
-  FLOWS,
+  SLA,
   minsSince,
   fmtDur,
   fmtTime,
@@ -33,13 +36,13 @@ import {
 import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
 import { getUnits } from '../../../../api/masters';
 import { getTripStatusLabel } from '../../../../utils/trip';
+import { hasRole, ROLE } from '../../../../config/roles';
 import usePhotoUpload from '../../../../hooks/usePhotoUpload';
 import PhotoField, {
   photoBlocksSubmit,
   photoButtonLabel,
 } from '../../../../components/PhotoField/PhotoField';
 
-const LOAD_SLA = FLOWS.Outward.sla[1];
 const DONE_STATUSES = [
   'LOADING_COMPLETE',
   'BILL_GENERATED',
@@ -48,6 +51,10 @@ const DONE_STATUSES = [
 
 const LoadingDetailsScreen = ({ navigation, route }) => {
   const now = useNow();
+  // Loading / unloading actions belong to Dispatch only
+  const canAct = useSelector(s =>
+    hasRole(s.user?.user || s.user?.profile, [ROLE.DISPATCH]),
+  );
   // Local copy: updated after start / edit so the screen moves to the next step
   const [sel, setSel] = useState(route?.params?.row || {});
   const [units, setUnits] = useState([]);
@@ -308,6 +315,8 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
         />
       </View>
     );
+  } else if (!canAct) {
+    footer = null; // view only (Transport Manager etc.)
   } else if (isAssigned && !started) {
     footer = (
       <PrimaryButton
@@ -438,8 +447,8 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
           title="Trip Details"
           icon="clipboard-text-outline"
           tone="blue"
-          actionLabel={isAssigned ? 'Edit' : undefined}
-          onAction={isAssigned ? startEdit : undefined}
+          actionLabel={isAssigned && canAct ? 'Edit' : undefined}
+          onAction={isAssigned && canAct ? startEdit : undefined}
         >
           {[
             ['account-outline', 'Customer', sel.cu],
@@ -467,14 +476,24 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
           ))}
           {isAssigned ? (
             <View style={styles.sla}>
-              <SlaBar elapsed={minsSince(sel.ts, now)} limit={LOAD_SLA} />
+              <SlaBar elapsed={minsSince(sel.ts, now)} limit={SLA.loading} />
             </View>
           ) : null}
         </SectionCard>
       )}
 
+      {!canAct && isAssigned ? (
+        <InfoNote icon="eye-outline" tone="blue">
+          View only.{' '}
+          {started
+            ? `${isInward ? 'Unloading' : 'Loading'} in progress`
+            : `Waiting for ${isInward ? 'unloading' : 'loading'}`}{' '}
+          – the Dispatch Manager will {started ? 'complete' : 'start'} it.
+        </InfoNote>
+      ) : null}
+
       {/* Step 2: complete (actual material / qty / unit can differ from TM's) */}
-      {!editing && started ? (
+      {canAct && !editing && started ? (
         <SectionCard
           title={isInward ? 'Actual Unloading · माल उतरा' : 'Actual Loading'}
           icon="package-variant-closed"
@@ -548,7 +567,7 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
             </InfoNote>
           ) : (
             <InfoNote icon="file-send-outline" tone="blue">
-              Accounts gets notified to enter bill & documents (30 min). Gate
+              Accounts gets notified to enter bill & documents ({SLA.billing} min). Gate
               exit is allowed only after that.
             </InfoNote>
           )}
@@ -595,7 +614,7 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
         </SectionCard>
       ) : null}
 
-      {isDone && !fixing ? (
+      {canAct && isDone && !fixing ? (
         <TripCorrectionCard
           tripId={sel.id}
           step="LOADING"

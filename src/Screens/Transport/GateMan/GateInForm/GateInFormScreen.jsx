@@ -29,6 +29,8 @@ import {
   MOVEMENT_OPTIONS,
   formatGateTime,
   movementLabel,
+  fmtDistance,
+  fmtTravelTime,
 } from '../../../../utils/gateTrip';
 import usePhotoUpload from '../../../../hooks/usePhotoUpload';
 import PhotoField, {
@@ -108,7 +110,16 @@ const GateInFormScreen = ({ navigation, route }) => {
       customers.map(c => ({
         id: c.id,
         label: c.partyName || c.partyCode || 'Customer',
-        sublabel: c.mobileNumber ? `Mobile ${c.mobileNumber}` : 'Customer',
+        sublabel:
+          [
+            c.mobileNumber ? `Mobile ${c.mobileNumber}` : '',
+            c.distance ? `Distance ${fmtDistance(c.distance)}` : '',
+            c.travelTime ? `Time ${fmtTravelTime(c.travelTime)}` : '',
+          ]
+            .filter(Boolean)
+            .join(' • ') || 'Customer',
+        distance: c.distance || '',
+        travelTime: c.travelTime || '',
       })),
     [customers],
   );
@@ -137,6 +148,13 @@ const GateInFormScreen = ({ navigation, route }) => {
   const companyName = companyOptions.find(c => c.id === companyId)?.label || '';
   const customerName =
     customerOptions.find(c => c.id === customerId)?.label || '';
+  // Customer master distance – saved on the trip by the server at gate-in
+  const selCustomer =
+    movement === 'OUTLOADING'
+      ? customerOptions.find(c => c.id === customerId)
+      : null;
+  const customerDistance = selCustomer?.distance || '';
+  const customerTravelTime = selCustomer?.travelTime || '';
 
   const waitMins = p.arrivedAt
     ? minsSince(new Date(p.arrivedAt).getTime())
@@ -278,6 +296,20 @@ const GateInFormScreen = ({ navigation, route }) => {
     ['account', 'Driver', driverName || '-'],
     ['identifier', 'Trip No', p.tripNumber || 'New trip on confirm'],
     ['truck', 'Vehicle Type', p.type || '-'],
+    ...(movement === 'OUTLOADING' && customerId
+      ? [
+          [
+            'map-marker-distance',
+            'Distance',
+            customerDistance ? fmtDistance(customerDistance) : 'Not set in Customer master',
+          ],
+          [
+            'timer-outline',
+            'Travel Time',
+            customerTravelTime ? fmtTravelTime(customerTravelTime) : 'Not set in Customer master',
+          ],
+        ]
+      : []),
     ...(p.arrivedAt
       ? [
           [

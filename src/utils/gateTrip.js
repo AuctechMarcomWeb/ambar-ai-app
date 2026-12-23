@@ -253,3 +253,41 @@ export const gateExitAction = row => {
     tab: 'company',
   };
 };
+
+// Customer / trip distance is free text ("120", "120 km"): add "km" to a plain number
+export const fmtDistance = d => {
+  const v = String(d ?? '').trim();
+  return /^\d+(\.\d+)?$/.test(v) ? `${v} km` : v;
+};
+
+// Distance saved on the trip at gate-in (falls back to the customer master)
+export const tripDistance = trip =>
+  fmtDistance(trip?.distance || trip?.customer?.distance || '');
+
+// Travel time from the admin TimePicker is "HH:mm" ("04:30" → "4 hr 30 min").
+// Older free text: a plain number means hours, anything else shown as is.
+export const fmtTravelTime = t => {
+  const v = String(t ?? '').trim();
+  const m = v.match(/^(\d{1,2}):(\d{2})$/);
+  if (m) {
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    return (
+      [h ? `${h} hr` : '', min ? `${min} min` : ''].filter(Boolean).join(' ') ||
+      '0 min'
+    );
+  }
+  return /^\d+(\.\d+)?$/.test(v) ? `${v} hr` : v;
+};
+
+// Travel time saved on the trip at gate-in (falls back to the customer master)
+export const tripTravelTime = trip =>
+  fmtTravelTime(trip?.travelTime || trip?.customer?.travelTime || '');
+
+// "Diesel · Shell pump"; just the type when the description is the same
+export const expenseLabel = e => {
+  const cat = e?.categoryName || '';
+  const desc = e?.description || '';
+  if (!cat) return desc;
+  return !desc || desc === cat ? cat : `${cat} · ${desc}`;
+};

@@ -3,13 +3,13 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
   useWindowDimensions,
   RefreshControl,
 } from 'react-native';
+import { Text, MAX_FONT_SCALE } from '../ScaledText/ScaledText';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 
@@ -43,7 +43,7 @@ const RoleDashboard = ({
   const [refreshing, setRefreshing] = useState(false);
   // Live size (rotation / split screen); large system font counts as narrower
   const { width, fontScale } = useWindowDimensions();
-  const wide = width / Math.max(fontScale, 1) >= WIDE_MIN;
+  const wide = width / Math.min(Math.max(fontScale, 1), MAX_FONT_SCALE) >= WIDE_MIN;
 
   const handleRefresh = async () => {
     if (!onRefresh) return;
@@ -109,15 +109,15 @@ const RoleDashboard = ({
                       size={28}
                       color={Colors.textInverse}
                     />
-                    <Text style={styles.gateTileTitle} numberOfLines={1}>
+                    <Text style={styles.gateTileTitle} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
                       {tile.title}
                     </Text>
                     {tile.subtitle ? (
-                      <Text style={styles.gateTileSub} numberOfLines={1}>
+                      <Text style={styles.gateTileSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                         {tile.subtitle}
                       </Text>
                     ) : (
-                      <Text style={styles.gateTileCount}>{tile.value}</Text>
+                      <Text style={styles.gateTileCount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{tile.value}</Text>
                     )}
                   </LinearGradient>
                 </TouchableOpacity>
@@ -134,7 +134,7 @@ const RoleDashboard = ({
                   size={16}
                   color={Colors.accent}
                 />
-                <Text style={styles.miniCardTitle}>{barsTitle}</Text>
+                <Text style={styles.miniCardTitle} numberOfLines={2}>{barsTitle}</Text>
               </View>
               {barsLink ? (
                 <TouchableOpacity
@@ -155,7 +155,7 @@ const RoleDashboard = ({
                   onPress={() => go(bar.route, bar.params)}
                   style={styles.barColumn}
                 >
-                  <Text style={styles.barCount}>{bar.count}</Text>
+                  <Text style={styles.barCount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{bar.count}</Text>
                   <View style={styles.barTrack}>
                     <LinearGradient
                       colors={bar.colors}
@@ -173,7 +173,7 @@ const RoleDashboard = ({
                     color={Colors.textSecondary}
                     style={styles.barIcon}
                   />
-                  <Text style={styles.barLabel} numberOfLines={1}>
+                  <Text style={styles.barLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                     {bar.label}
                   </Text>
                 </TouchableOpacity>
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    height: 108,
+    minHeight: 108,
     paddingTop: 4,
   },
   barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },

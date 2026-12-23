@@ -112,12 +112,12 @@ export const SectionCard = ({
               <MaterialCommunityIcons name={icon} size={17} color={t.fg} />
             </View>
           ) : null}
-          <Text style={styles.cardTitle} numberOfLines={1}>
+          <Text style={styles.cardTitle} numberOfLines={1} maxFontSizeMultiplier={1.25}>
             {title}
           </Text>
           {actionLabel ? (
             <TouchableOpacity onPress={onAction} activeOpacity={0.7}>
-              <Text style={styles.cardLink}>{actionLabel} →</Text>
+              <Text style={styles.cardLink} maxFontSizeMultiplier={1.25}>{actionLabel} →</Text>
             </TouchableOpacity>
           ) : null}
         </View>

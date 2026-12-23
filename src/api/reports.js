@@ -58,4 +58,43 @@ export const getDirectorReport = async (range = 'today') => {
   }
 };
 
-export default { getDashboardReport, getDirectorReport };
+/* ── Trip reports (Director / Admin) ─────────────────────────
+ * Dates: startDate / endDate = YYYY-MM-DD (IST day). Default: current month.
+ * Returns the whole body: { success, data, summary, pagination, drivers, ... }
+ */
+const getReport = async (path, params = {}) => {
+  try {
+    const response = await reportApi.get(path, { params });
+    const body = response?.data || {};
+    return { ...body, success: body.success !== false, status: response?.status ?? 200 };
+  } catch (error) {
+    return {
+      success: false,
+      data: null,
+      message: error?.response?.data?.message || error?.message || 'Could not load report.',
+      status: error?.response?.status ?? null,
+    };
+  }
+};
+
+/** Driver expenses: date, driver, vehicle, amount, type, distance, planned / actual time */
+export const getExpenseReport = (params = {}) => getReport('/expenses', params);
+
+/** Day × expense type for one month. @param {string} month YYYY-MM */
+export const getMonthlyExpenseReport = month =>
+  getReport('/expenses/monthly', month ? { month } : {});
+
+/** Late trips (stage SLA, road time over plan, delay reason) */
+export const getDelayedTripsReport = (params = {}) => getReport('/delayed-trips', params);
+
+/** Stage times, on-time %, driver-wise */
+export const getTripPerformanceReport = (params = {}) => getReport('/trip-performance', params);
+
+export default {
+  getDashboardReport,
+  getDirectorReport,
+  getExpenseReport,
+  getMonthlyExpenseReport,
+  getDelayedTripsReport,
+  getTripPerformanceReport,
+};

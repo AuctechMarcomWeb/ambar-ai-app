@@ -128,18 +128,7 @@ const MENU_ITEMS = [
   //   tint: colors.infoBg,
   //   accent: colors.info,
   // },
-  {
-    key: 'Reports',
-    label: 'Reports',
-    icon: 'chart-bar',
-    route: 'Reports',
-    params: { screen: 'ReportsList' },
-    menuKey: 'ReportsAI',
-    roles: ELEVATED_ROLES, // Reports only for Admin / Director / HOD
-    activeNames: ['Reports', 'ReportsList', 'ReportDetails'],
-    tint: colors.primaryBg,
-    accent: colors.accent,
-  },
+
   // {
   //   key: 'Compliance',
   //   label: 'Compliance',
@@ -164,17 +153,7 @@ const MENU_ITEMS = [
   //   tint: colors.dangerBg,
   //   accent: colors.danger,
   // },
-  {
-    key: 'Maintenance',
-    label: 'Maintenance',
-    icon: 'wrench-outline',
-    route: 'More',
-    params: { screen: 'Maintenance' },
-    menuKey: 'MaintenancePurchase',
-    activeNames: ['Maintenance', 'MaintenanceList', 'MaintenanceDetails'],
-    tint: colors.warningBg,
-    accent: colors.warning,
-  },
+
   // {
   //   key: 'AIAssistant',
   //   label: 'Ask Amber AI',

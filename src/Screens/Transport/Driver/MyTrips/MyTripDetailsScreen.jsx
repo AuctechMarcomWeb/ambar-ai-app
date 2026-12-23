@@ -28,6 +28,7 @@ import {
   tripVehicleNumber,
   tripCustomerName,
   tripCompanyName,
+  expenseLabel,
 } from '../../../../utils/gateTrip';
 
 // TripLog.action → text shown in the timeline
@@ -197,7 +198,7 @@ const MyTripDetailsScreen = ({ navigation, route }) => {
             expenses.map(e => (
               <View key={e.id} style={styles.expRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.expTitle}>{e.description}</Text>
+                  <Text style={styles.expTitle}>{expenseLabel(e)}</Text>
                   <Text style={styles.tlMeta}>{formatTripDate(e.expenseDate)}</Text>
                 </View>
                 <Text style={styles.expAmount}>₹{e.amount}</Text>

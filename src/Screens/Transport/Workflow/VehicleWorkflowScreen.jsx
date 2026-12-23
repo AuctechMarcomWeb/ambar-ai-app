@@ -1,6 +1,6 @@
 // Vehicle Workflow – live pipeline from the real /trips API (no mock data).
 // Tap a vehicle → opens the screen where the responsible role acts on it.
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -8,7 +8,7 @@ import { useSelector } from 'react-redux';
 
 import Colors from '../../../themes/colors';
 import { useNow } from '../../../hooks/useWorkflow';
-import { FLOWS, ROLE, ROLE_LABEL, isElevated, minsSince, fmtDur, normalizeRole } from '../../../utils/workflow';
+import { FLOWS, ROLE, ROLE_LABEL, SLA, isElevated, minsSince, fmtDur, normalizeRole } from '../../../utils/workflow';
 import { getPrimaryRole } from '../../../config/roles';
 import { DashboardShell } from '../../../components/Workflow/Shells';
 import { SectionCard, InfoNote, EmptyState, Pill, SlaBar } from '../../../components/Workflow/WorkflowUI';
@@ -20,12 +20,13 @@ import { tripVehicleNumber, tripDriverName, tripCustomerName } from '../../../ut
 const CAT_MOVEMENT = { Inward: 'INLOADING', Outward: 'OUTLOADING' };
 
 // Factory stages (status → owner, SLA, timer start, action screen)
+// sla = Acknowledgement Time master (live, see utils/workflow SLA)
 const STAGES = [
-  { status: 'ARRIVED_AT_FACTORY', label: 'At gate', owner: ROLE.GATE, sla: 30, since: 'arrivedAtFactoryAt', route: 'ArrivedAtFactory' },
-  { status: 'GATE_IN_COMPLETE', label: 'Allocation', owner: ROLE.TM, sla: 30, since: 'gateInAt', route: 'VehicleAssignment' },
-  { status: 'TRIP_ASSIGNED', label: 'Loading', owner: ROLE.DM, sla: 180, since: 'assignedAt', route: 'MaterialLoading' },
-  { status: 'LOADING_COMPLETE', label: 'Accounts', owner: ROLE.AC, sla: 30, since: 'loadingAt', route: 'BillingInvoice' },
-  { status: 'BILL_GENERATED', label: 'Exit', owner: ROLE.GATE, sla: 30, since: 'billGeneratedAt', route: 'VehicleExit' },
+  { status: 'ARRIVED_AT_FACTORY', label: 'At gate', owner: ROLE.GATE, get sla() { return SLA.gate; }, since: 'arrivedAtFactoryAt', route: 'ArrivedAtFactory' },
+  { status: 'GATE_IN_COMPLETE', label: 'Allocation', owner: ROLE.TM, get sla() { return SLA.assign; }, since: 'gateInAt', route: 'VehicleAssignment' },
+  { status: 'TRIP_ASSIGNED', label: 'Loading', owner: ROLE.DM, get sla() { return SLA.loading; }, since: 'assignedAt', route: 'MaterialLoading' },
+  { status: 'LOADING_COMPLETE', label: 'Accounts', owner: ROLE.AC, get sla() { return SLA.billing; }, since: 'loadingAt', route: 'BillingInvoice' },
+  { status: 'BILL_GENERATED', label: 'Exit', owner: ROLE.GATE, get sla() { return SLA.exit; }, since: 'billGeneratedAt', route: 'VehicleExit' },
 ];
 const STAGE_BY_STATUS = Object.fromEntries(STAGES.map(s => [s.status, s]));
 const FACTORY_STATUSES = STAGES.map(s => s.status);
@@ -64,6 +65,10 @@ const VehicleWorkflowScreen = ({ navigation, route }) => {
   const now = useNow();
   const elevated = isElevated(me);
   const [cat, setCat] = useState(route?.params?.cat || 'Inward');
+  // Opened again from a dashboard tile with another category
+  useEffect(() => {
+    if (route?.params?.cat) setCat(route.params.cat);
+  }, [route?.params?.cat]);
   const [filter, setFilter] = useState(route?.params?.filter || (elevated || me === ROLE.GATE ? 'open' : 'mine'));
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);

@@ -1,6 +1,6 @@
 // Transport Manager – assign gate-in vehicles to Dispatch Manager (real /trips API).
 // Waiting: GATE_IN_COMPLETE trips · Assigned: TRIP_ASSIGNED trips.
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -83,6 +83,10 @@ const toRow = trip => ({
 const VehicleAssignmentScreen = ({ navigation, route }) => {
   const now = useNow();
   const [cat, setCat] = useState(route?.params?.cat || 'Outward');
+  // Opened again from a dashboard tile with another category
+  useEffect(() => {
+    if (route?.params?.cat) setCat(route.params.cat);
+  }, [route?.params?.cat]);
   const [search, setSearch] = useState('');
   const [ackFor, setAckFor] = useState(null);
   const [ackReason, setAckReason] = useState('');

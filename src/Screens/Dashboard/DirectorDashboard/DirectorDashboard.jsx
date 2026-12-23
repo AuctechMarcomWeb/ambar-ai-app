@@ -5,7 +5,8 @@
 //                        delay reasons, expenses, masters
 // Range tabs: Today / 7 Days / 30 Days. Pull to refresh. Every block links to its screen.
 import React, { useCallback, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { Text } from '../../../components/ScaledText/ScaledText';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -21,6 +22,7 @@ import {
   EmptyState,
 } from '../../../components/Workflow/WorkflowUI';
 import { getDashboardReport, getDirectorReport } from '../../../api/reports';
+import AiFab from '../../../components/DirectorAI/AiFab';
 import { fmtDur, ROLE_LABEL } from '../../../utils/workflow';
 import { formatTripDate } from '../../../utils/trip';
 
@@ -42,33 +44,54 @@ const toneForPct = p => (p === null ? 'navy' : p >= 90 ? 'green' : p >= 70 ? 'go
 const barColor = { green: Colors.success, gold: Colors.warning, red: Colors.danger, navy: Colors.textMuted };
 const rupee = n => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 
-// Compact 2-column tiles that fit inside a SectionCard
-const KpiGrid = ({ items }) => (
+// Compact 2-column tiles that fit inside a SectionCard.
+// Number tiles use a big value; text tiles (Trip Reports) a smaller title.
+// On narrow phones (< 360 dp) tiles go one per row.
+const KpiGrid = ({ items }) => {
+  const { width } = useWindowDimensions();
+  const oneCol = width < 360;
+  const small = width < 400;
+  return (
   <View style={styles.kpiGrid}>
     {items.map(k => {
       const t = TONES[k.tone] || TONES.purple;
       const alert = k.tone === 'red' && Number(k.value) > 0;
+      const isText = typeof k.value === 'string' && k.value !== '–' && Number.isNaN(Number(k.value));
       return (
         <TouchableOpacity
           key={k.label}
           activeOpacity={k.onPress ? 0.8 : 1}
           disabled={!k.onPress}
           onPress={k.onPress}
-          style={[styles.kpi, { backgroundColor: t.bg }]}
+          style={[styles.kpi, oneCol && styles.kpiFull, { backgroundColor: t.bg }]}
         >
           <View style={styles.kpiIcon}>
             <MaterialCommunityIcons name={k.icon} size={18} color={t.fg} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.kpiValue, alert && { color: Colors.danger }]}>{k.value}</Text>
-            <Text style={styles.kpiLabel} numberOfLines={1}>{k.label}</Text>
+          <View style={styles.kpiBody}>
+            <Text
+              style={[
+                styles.kpiValue,
+                isText ? styles.kpiTitle : small && styles.kpiValueSmall,
+                alert && { color: Colors.danger },
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {k.value}
+            </Text>
+            <Text style={styles.kpiLabel} numberOfLines={1}>
+              {k.label}
+            </Text>
           </View>
           {k.onPress ? <MaterialCommunityIcons name="chevron-right" size={16} color={t.fg} /> : null}
         </TouchableOpacity>
       );
     })}
   </View>
-);
+  );
+};
 
 const DirectorDashboard = ({ navigation }) => {
   const [range, setRange] = useState('today');
@@ -116,8 +139,15 @@ const DirectorDashboard = ({ navigation }) => {
   const owners = Object.values(byOwner).sort((a, b) => b.count - a.count);
 
   return (
-    <DashboardShell navigation={navigation} active="DirectorDashboard" onRefresh={() => load()}>
+    <DashboardShell
+      navigation={navigation}
+      active="DirectorDashboard"
+      onRefresh={() => load()}
+      overlay={<AiFab onPress={() => navigation.navigate('DirectorAI')} />}
+    >
       <Text style={styles.heading}>Director Overview</Text>
+
+
       <View style={styles.ranges}>
         {RANGES.map(r => (
           <TouchableOpacity
@@ -125,7 +155,12 @@ const DirectorDashboard = ({ navigation }) => {
             onPress={() => changeRange(r.key)}
             style={[styles.range, range === r.key && styles.rangeOn]}
           >
-            <Text style={[styles.rangeText, range === r.key && styles.rangeTextOn]}>{r.label}</Text>
+            <Text
+              style={[styles.rangeText, range === r.key && styles.rangeTextOn]}
+              numberOfLines={1}
+            >
+              {r.label}
+            </Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -156,6 +191,17 @@ const DirectorDashboard = ({ navigation }) => {
       </SectionCard>
 
       {/* 2. Flow in range */}
+      <SectionCard title="Trip Reports" icon="file-chart-outline" tone="purple">
+        <KpiGrid
+          items={[
+            { label: 'Driver-wise', value: 'Expenses', icon: 'cash-multiple', tone: 'purple', onPress: () => go('ExpenseReport') },
+            { label: 'Day × type', value: 'Monthly', icon: 'calendar-month-outline', tone: 'green', onPress: () => go('MonthlyExpenseReport') },
+            { label: 'Late trips', value: 'Delays', icon: 'clock-alert-outline', tone: 'red', onPress: () => go('DelayedTripsReport') },
+            { label: 'Stages & drivers', value: 'Performance', icon: 'speedometer', tone: 'blue', onPress: () => go('TripPerformanceReport') },
+          ]}
+        />
+      </SectionCard>
+
       <SectionCard title="Vehicle Flow" icon="chart-bar" tone="green" actionLabel="Reports" onAction={() => go('ReportsList', { tab: 'reports' })}>
         <MiniBars
           data={[period.arrived, period.gateIn, period.assigned, period.loaded, period.billed, period.gateOut, period.completed].map(n => n || 0)}
@@ -304,6 +350,7 @@ const styles = StyleSheet.create({
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   kpi: {
     width: '48.5%',
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -320,13 +367,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  kpiFull: { width: '100%' },
+  kpiBody: { flex: 1, minWidth: 0 },
   kpiValue: { fontSize: 20, fontWeight: '800', color: Colors.TitleColor },
+  kpiValueSmall: { fontSize: 18 },
+  kpiTitle: { fontSize: 14.5 },
   kpiLabel: { fontSize: 11, fontWeight: '600', color: Colors.SecondTitleColor },
   heading: { fontSize: 18, fontWeight: '800', color: Colors.TitleColor, marginBottom: 10 },
   ranges: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   range: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: Colors.cardColor,
     borderWidth: 1,

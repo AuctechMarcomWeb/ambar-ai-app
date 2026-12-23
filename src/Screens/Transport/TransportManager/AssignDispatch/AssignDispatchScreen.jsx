@@ -20,6 +20,12 @@ import {
   getTripById,
 } from '../../../../api/trips';
 import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
+import {
+  fmtDistance,
+  tripDistance,
+  fmtTravelTime,
+  tripTravelTime,
+} from '../../../../utils/gateTrip';
 import { correctionState } from '../../../../utils/tripCorrection';
 import {
   getDispatchManagers,
@@ -382,6 +388,30 @@ const AssignDispatchScreen = ({ navigation, route }) => {
             <Text style={styles.infoValue}>{partyDisplay}</Text>
           </View>
         </View>
+        {!isInward ? (
+          <View style={styles.infoRow}>
+            <View style={styles.infoPart}>
+              <Text style={styles.infoLabel}>Distance</Text>
+              <Text style={styles.infoValue}>
+                {fmtDistance(
+                  customers.find(c => c.id === form.customerId)?.distance,
+                ) ||
+                  tripDistance(row.trip) ||
+                  '-'}
+              </Text>
+            </View>
+            <View style={styles.infoPart}>
+              <Text style={styles.infoLabel}>Travel Time</Text>
+              <Text style={styles.infoValue}>
+                {fmtTravelTime(
+                  customers.find(c => c.id === form.customerId)?.travelTime,
+                ) ||
+                  tripTravelTime(row.trip) ||
+                  '-'}
+              </Text>
+            </View>
+          </View>
+        ) : null}
         
         <SelectField
           label="Company"

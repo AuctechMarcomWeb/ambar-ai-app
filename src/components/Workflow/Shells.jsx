@@ -13,7 +13,8 @@ import { checkEscalations } from '../../redux/slice/workflowSlice';
 import { navigateTo } from '../../navigation/navigationRef';
 
 // Dashboard layout: navy header with live bell count, scroll body, role-based bottom nav.
-export const DashboardShell = ({ navigation, active, children, onRefresh }) => {
+// `overlay`: floats over the scroll body, just above the bottom nav (e.g. the AI button).
+export const DashboardShell = ({ navigation, active, children, onRefresh, overlay }) => {
   const { myNotifications } = useWorkflow();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -39,13 +40,17 @@ export const DashboardShell = ({ navigation, active, children, onRefresh }) => {
           onProfilePress={() => navigation?.navigate?.('ProfileScreen')}
         />
       </LinearGradient>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[Colors.primary]} />}
-      >
-        {children}
-      </ScrollView>
+      <View style={styles.root}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.scroll, overlay ? styles.scrollOverlay : null]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[Colors.primary]} />}
+        >
+          {children}
+        </ScrollView>
+        {overlay}
+      </View>
       <BottomNav active={active} />
     </View>
   );
@@ -82,4 +87,5 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   header: { zIndex: 10, elevation: 4 },
   scroll: { padding: 14, paddingBottom: 28 },
+  scrollOverlay: { paddingBottom: 96 }, // room so the floating button never hides the last card
 });

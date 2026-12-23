@@ -28,6 +28,7 @@ import BackHeader from '../../../../components/BackHeader/BackHeader';
 import { useNow } from '../../../../hooks/useWorkflow';
 import {
   FLOWS,
+  SLA,
   minsSince,
   fmtDur,
   fmtTime,
@@ -50,7 +51,6 @@ import {
 import { useModalKeyboard } from '../../../../hooks/useKeyboardHeight';
 
 const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
-const BILL_SLA = FLOWS.Outward.sla[2]; // 30 min
 const DONE_STATUSES = ['BILL_GENERATED', 'GATE_OUT_COMPLETE'];
 const TABS = [
   { key: 'pending', label: 'Invoice Pending', icon: 'file-clock-outline' },
@@ -223,8 +223,12 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
           <View style={styles.categoryTabsRow}>
             {CATEGORY_TABS.map(k => {
               const on = k.key === cat;
+              // Badge = invoices still pending in that category (both tabs always)
               const n = rows.filter(
-                v => v.movementCategory === CAT_MOVEMENT[k.key],
+                v =>
+                  v.movementCategory === CAT_MOVEMENT[k.key] &&
+                  (v.status === 'LOADING_COMPLETE' ||
+                    isInwardInvoicePending(v.trip)),
               ).length;
               return (
                 <TouchableOpacity
@@ -260,7 +264,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
           </View>
 
           {/* Search */}
-          <View style={styles.searchSection}>
+          {/* <View style={styles.searchSection}>
             <View style={styles.searchCard}>
               <MaterialCommunityIcons
                 name="magnify"
@@ -290,7 +294,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
                 </TouchableOpacity>
               )}
             </View>
-          </View>
+          </View> */}
 
           {/* Tabs */}
           <View style={styles.tabsSection}>
@@ -381,7 +385,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
             ) : (
               list.map(v => {
                 const m = minsSince(v.ts, now);
-                const late = tab === 'pending' && m > BILL_SLA;
+                const late = tab === 'pending' && m > SLA.billing;
                 const exited = v.status === 'GATE_OUT_COMPLETE';
                 return (
                   <TouchableOpacity
@@ -525,7 +529,7 @@ const BillingInvoiceScreen = ({ navigation, route }) => {
               <Text style={styles.modalTitle}>Acknowledge Delay</Text>
               <Text style={styles.modalSubtitle}>{ackFor?.no}</Text>
               <Text style={styles.ackNote}>
-                Invoice clearance SLA ({BILL_SLA} min) exceeded. Record a reason
+                Invoice clearance SLA ({SLA.billing} min) exceeded. Record a reason
                 so the Transport Manager is updated too.
               </Text>
               <View style={styles.modalForm}>

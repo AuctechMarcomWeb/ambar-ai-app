@@ -16,6 +16,8 @@ const vehicleApi = createAxiosInstance('vehicles');
 const driverApi = createAxiosInstance('drivers');
 // Backend: routes/location.routes.js → /api/v1/locations
 const locationApi = createAxiosInstance('locations');
+// Backend: routes/expenseCategory.routes.js → /api/v1/expense-categories
+const expenseCategoryApi = createAxiosInstance('expense-categories');
 
 const normalizeResponse = response => {
   const body = response?.data || {};
@@ -106,6 +108,14 @@ export const getLocations = (params = {}) =>
     params: { isPagination: 'false', status: 'ACTIVE', ...params },
   });
 
+/**
+ * Expense Category master (ACTIVE). Driver picks the expense type from it.
+ */
+export const getExpenseCategories = (params = {}) =>
+  get(expenseCategoryApi, '/', {
+    params: { isPagination: 'false', status: 'ACTIVE', sortBy: 'categoryName', sortOrder: 'asc', ...params },
+  });
+
 export default {
   getCompanies,
   getCustomers,
@@ -115,4 +125,5 @@ export default {
   getGateVehicles,
   getGateDrivers,
   getLocations,
+  getExpenseCategories,
 };

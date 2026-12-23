@@ -1,17 +1,17 @@
 // Driver – Add trip expense (full screen; keyboard-safe via FormScreen).
 // Opened from the driver dashboard after Gate-Out. params: { tripId, tripNumber }
-import React, { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, ActivityIndicator, StyleSheet } from 'react-native';
 
 import colors from '../../../../themes/colors';
-import { FormScreen } from '../../../../components/FormScreen';
+import { FormScreen, SelectField } from '../../../../components/FormScreen';
 import {
   SectionCard,
   Field,
-  ChipSelect,
   PrimaryButton,
 } from '../../../../components/Workflow/WorkflowUI';
 import { addTripExpense } from '../../../../api/trips';
+import { getExpenseCategories } from '../../../../api/masters';
 import usePhotoUpload from '../../../../hooks/usePhotoUpload';
 import PhotoField, {
   photoBlocksSubmit,
@@ -19,13 +19,39 @@ import PhotoField, {
 } from '../../../../components/PhotoField/PhotoField';
 import { toast } from '../../../../utils/workflow';
 
-// One tap fills the description
-const QUICK = ['Toll', 'Diesel', 'Food', 'Parking', 'Repair', 'Other'];
-
 const AddExpenseScreen = ({ navigation, route }) => {
   const { tripId, tripNumber } = route?.params || {};
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
+  // Expense type = Expense Category master (Admin → Masters → Expense Category)
+  const [categories, setCategories] = useState([]);
+  const [catLoading, setCatLoading] = useState(true);
+  const [categoryId, setCategoryId] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    getExpenseCategories().then(res => {
+      if (!alive) return;
+      if (res.success && Array.isArray(res.data)) setCategories(res.data);
+      else toast(res.message || 'Could not load expense types');
+      setCatLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const categoryOptions = useMemo(
+    () =>
+      categories.map(c => ({
+        id: c.id,
+        label: c.categoryName,
+        sublabel: c.description || c.categoryCode || '',
+      })),
+    [categories],
+  );
+  const categoryName =
+    categoryOptions.find(c => c.id === categoryId)?.label || '';
   const receipt = usePhotoUpload(); // optional, uploads as soon as picked
   const [submitting, setSubmitting] = useState(false);
 
@@ -37,8 +63,8 @@ const AddExpenseScreen = ({ navigation, route }) => {
     if (submitting || !tripId) return;
     const value = parseFloat(amount);
     if (!(value > 0)) return toast('Enter a valid amount · सही रकम डालें');
-    if (!description.trim()) {
-      return toast('Enter description (Toll, Diesel…) · विवरण डालें');
+    if (!categoryId) {
+      return toast('Select expense type · खर्चे का प्रकार चुनें');
     }
 
     if (photoBlocksSubmit(receipt, false)) {
@@ -51,7 +77,9 @@ const AddExpenseScreen = ({ navigation, route }) => {
       const res = await addTripExpense({
         tripId,
         amount: value,
-        description: description.trim(),
+        expenseCategoryId: categoryId,
+        // Description is optional for the driver: the type name is enough
+        description: description.trim() || categoryName,
         expenseDate: new Date().toISOString(),
         ...(receiptPhoto ? { receiptPhoto } : {}),
       });
@@ -59,7 +87,7 @@ const AddExpenseScreen = ({ navigation, route }) => {
         Alert.alert('Expense', res.message || 'Could not add expense.');
         return;
       }
-      toast(`₹${value} added · खर्चा जुड़ गया`);
+      toast(`${categoryName} ₹${value} added · खर्चा जुड़ गया`);
       navigation.goBack(); // dashboard refreshes on focus
     } finally {
       setSubmitting(false);
@@ -99,18 +127,25 @@ const AddExpenseScreen = ({ navigation, route }) => {
           autoFocus
         />
 
-        <ChipSelect
-          label="Type · किस चीज़ का"
-          options={QUICK}
-          value={QUICK.includes(description) ? description : ''}
-          onChange={v => setDescription(v)}
-        />
-        <Field
-          label="Description · विवरण"
+        <SelectField
+          label="Expense type · खर्चे का प्रकार"
           required
+          icon="tag-outline"
+          value={categoryId}
+          placeholder={catLoading ? 'Loading…' : 'Select expense type'}
+          options={categoryOptions}
+          emptyText="No expense types. Ask Admin to add them in Expense Category."
+          onSelect={o => setCategoryId(o.id)}
+          disabled={catLoading}
+        />
+        {catLoading ? (
+          <ActivityIndicator color={colors.primary} style={styles.loader} />
+        ) : null}
+        <Field
+          label="Description · विवरण (optional)"
           value={description}
           onChangeText={setDescription}
-          placeholder="e.g. Toll, Diesel, Food"
+          placeholder="e.g. Toll plaza name, pump name"
         />
 
         <PhotoField
@@ -124,5 +159,7 @@ const AddExpenseScreen = ({ navigation, route }) => {
     </FormScreen>
   );
 };
+
+const styles = StyleSheet.create({ loader: { marginVertical: 6 } });
 
 export default AddExpenseScreen;

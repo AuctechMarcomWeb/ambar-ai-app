@@ -13,10 +13,11 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSelector } from 'react-redux';
 
 import colors from '../../../../themes/colors';
 import { useNow } from '../../../../hooks/useWorkflow';
-import { FLOWS, minsSince, fmtTime, toast } from '../../../../utils/workflow';
+import { FLOWS, SLA, minsSince, fmtTime, toast } from '../../../../utils/workflow';
 import { SubShell } from '../../../../components/Workflow/Shells';
 import {
   SectionCard,
@@ -31,6 +32,7 @@ import {
 import { acknowledgeTripDelay } from '../../../../api/trips';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import { getTripStatusLabel } from '../../../../utils/trip';
+import { hasRole, ROLE } from '../../../../config/roles';
 import {
   tripVehicleNumber,
   tripDriverName,
@@ -39,7 +41,6 @@ import {
 } from '../../../../utils/gateTrip';
 
 const CAT_MOVEMENT = { Outward: 'OUTLOADING', Inward: 'INLOADING' };
-const LOAD_SLA = FLOWS.Outward.sla[1];
 const DONE_STATUSES = [
   'LOADING_COMPLETE',
   'BILL_GENERATED',
@@ -99,7 +100,8 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
   // Loading Details sends the user back to a tab (`at` re-triggers same tab)
   useEffect(() => {
     if (route?.params?.tab) setTab(route.params.tab);
-  }, [route?.params?.tab, route?.params?.at]);
+    if (route?.params?.cat) setCat(route.params.cat);
+  }, [route?.params?.tab, route?.params?.cat, route?.params?.at]);
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -114,15 +116,12 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
         fetchTripsByStatus(['TRIP_ASSIGNED']),
         fetchTripsByStatus(DONE_STATUSES),
       ]);
-      const all = [...assigned, ...done].map(toRow);
-      const filtered = all.filter(
-        v => v.movementCategory === CAT_MOVEMENT[cat],
-      );
-      setRows(filtered);
+      // Keep both categories: the Outward / Inward badges need both counts
+      setRows([...assigned, ...done].map(toRow));
     } finally {
       setLoading(false);
     }
-  }, [cat]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -134,12 +133,13 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
     const q = search.trim().toLowerCase();
     const list = rows.filter(
       v =>
-        !q ||
-        [v.no, v.cu, v.material, v.tripNumber, v.driver].some(x =>
-          String(x || '')
-            .toLowerCase()
-            .includes(q),
-        ),
+        v.movementCategory === CAT_MOVEMENT[cat] &&
+        (!q ||
+          [v.no, v.cu, v.material, v.tripNumber, v.driver].some(x =>
+            String(x || '')
+              .toLowerCase()
+              .includes(q),
+          )),
     );
     const assigned = list.filter(v => v.status === 'TRIP_ASSIGNED');
     return {
@@ -153,14 +153,21 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
         .filter(v => DONE_STATUSES.includes(v.status))
         .sort((a, b) => b.loadedAt - a.loadedAt),
     };
-  }, [rows, search]);
+  }, [rows, search, cat]);
 
   const list = groups[tab] || [];
   // Inward: the factory step is unloading, not loading
   const isInwardCat = cat === 'Inward';
 
-  // Details / start / complete loading is a full screen
-  const open = v => navigation.navigate('LoadingDetails', { row: v });
+  // Dispatch: details / start / complete loading (full screen).
+  // Transport Manager & others: separate view-only screen.
+  const isDispatch = useSelector(s =>
+    hasRole(s.user?.user || s.user?.profile, [ROLE.DISPATCH]),
+  );
+  const open = v =>
+    navigation.navigate(isDispatch ? 'LoadingDetails' : 'TMLoadingView', {
+      row: v,
+    });
 
   const openAck = v => {
     setAckReason('');
@@ -300,7 +307,7 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
           />
         ) : list.length ? (
           list.map(v => {
-            const late = tab !== 'done' && minsSince(v.ts, now) > LOAD_SLA;
+            const late = tab !== 'done' && minsSince(v.ts, now) > SLA.loading;
             return (
               <View key={v.id} style={styles.row}>
                 <TouchableOpacity activeOpacity={0.85} onPress={() => open(v)}>
@@ -355,7 +362,7 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
                       {v.loadedAt ? fmtTime(v.loadedAt) : '-'}
                     </Text>
                   ) : (
-                    <SlaBar elapsed={minsSince(v.ts, now)} limit={LOAD_SLA} />
+                    <SlaBar elapsed={minsSince(v.ts, now)} limit={SLA.loading} />
                   )}
                   {v.ack && tab !== 'done' ? (
                     <View style={styles.ackDone}>

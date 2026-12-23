@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
-  Text,
   ScrollView,
   RefreshControl,
   TouchableOpacity,
@@ -12,6 +11,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '../../../components/ScaledText/ScaledText';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import { useDispatch, useSelector } from 'react-redux';
@@ -24,7 +24,11 @@ import {
 } from '../../../api/trips';
 import { getProfile } from '../../../api/auth';
 import { setUser } from '../../../redux/slice/userSlice';
-import { uploadGatePhoto, PHOTO_OPTIONS } from '../../../utils/gateTrip';
+import {
+  uploadGatePhoto,
+  PHOTO_OPTIONS,
+  expenseLabel,
+} from '../../../utils/gateTrip';
 import { toast } from '../../../utils/workflow';
 import { fmtWhen, getTeamStatus } from '../../../utils/tripTeamStatus';
 
@@ -1201,7 +1205,7 @@ const DriverDashboardScreen = ({ navigation }) => {
                     />
                   </View>
                   <Text style={styles.expenseDesc} numberOfLines={1}>
-                    {e.description}
+                    {expenseLabel(e)}
                   </Text>
                   <Text style={styles.expenseAmt}>{money(e.amount)}</Text>
                 </View>

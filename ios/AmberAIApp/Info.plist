@@ -38,6 +38,10 @@
 	<string></string>
 	<key>NSCameraUsageDescription</key>
 	<string>Use the camera to update your profile photo.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Use the microphone to ask Amber AI a question by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turns your spoken question into text for Amber AI.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo from your gallery for your profile.</string>
 	<key>RCTNewArchEnabled</key>

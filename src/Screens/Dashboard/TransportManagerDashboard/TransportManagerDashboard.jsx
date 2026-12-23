@@ -66,7 +66,7 @@ const TransportManagerDashboard = ({ navigation }) => {
     },
     {
       id: 'loading',
-      title: 'Under Loading',
+      title: 'Under Processing',
       subtitle: `(${data.assigned.length} at dispatch)`,
       icon: 'clock-outline',
       gradient: Colors.gradients.gold,

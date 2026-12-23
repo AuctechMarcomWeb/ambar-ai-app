@@ -11,6 +11,7 @@ import { setToken, setUser } from '../redux/slice/userSlice';
 import { preloadToken } from '../api/apiConfig';
 import { getProfile } from '../api/auth';
 import usePushNotifications from '../hooks/usePushNotifications';
+import { useSlaTimesSync } from '../utils/slaTimes';
 import InAppNotificationBanner from '../components/InAppNotification/InAppNotificationBanner';
 import UnauthNavigation from './UnauthNavigation';
 import Sidebar from '../components/Sidebar/Sidebar';
@@ -36,6 +37,11 @@ import ReturningToFactoryScreen from '../Screens/Transport/Driver/ReturningToFac
 import WorkManagementScreen from '../Screens/WorkManagement/WorkManagementScreen';
 import WorkDetails from '../Screens/WorkManagement/WorkDetails';
 import ReportsScreen from '../Screens/Reports/ReportsScreen';
+import ExpenseReportScreen from '../Screens/Reports/TripReports/ExpenseReportScreen';
+import MonthlyExpenseReportScreen from '../Screens/Reports/TripReports/MonthlyExpenseReportScreen';
+import DelayedTripsReportScreen from '../Screens/Reports/TripReports/DelayedTripsReportScreen';
+import TripPerformanceReportScreen from '../Screens/Reports/TripReports/TripPerformanceReportScreen';
+import DirectorAIScreen from '../Screens/Director/DirectorAI/DirectorAIScreen';
 import ReportDetails from '../Screens/Reports/ReportDetails';
 import MoreScreen from '../Screens/More/MoreScreen';
 import ComplianceScreen from '../Screens/Compliance/ComplianceScreen';
@@ -76,6 +82,7 @@ import RegisterVisitorScreen from '../Screens/Transport/GateMan/VisitorLog/Regis
 import RecordInvoiceScreen from '../Screens/Transport/AccountsManager/RecordInvoice/RecordInvoiceScreen';
 import AssignDispatchScreen from '../Screens/Transport/TransportManager/AssignDispatch/AssignDispatchScreen';
 import LoadingDetailsScreen from '../Screens/Transport/DispatchManager/LoadingDetails/LoadingDetailsScreen';
+import LoadingViewScreen from '../Screens/Transport/TransportManager/LoadingView/LoadingViewScreen';
 import UnitFormScreen from '../Screens/Masters/UnitMaster/UnitForm/UnitFormScreen';
 import TripTimelineScreen from '../Screens/Transport/Driver/TripTimeline/TripTimelineScreen';
 import AddExpenseScreen from '../Screens/Transport/Driver/AddExpense/AddExpenseScreen';
@@ -217,6 +224,7 @@ const AuthStack = ({ route }) => {
       <Stack.Screen name="RecordInvoice" component={RecordInvoiceScreen} />
       <Stack.Screen name="AssignDispatch" component={AssignDispatchScreen} />
       <Stack.Screen name="LoadingDetails" component={LoadingDetailsScreen} />
+      <Stack.Screen name="TMLoadingView" component={LoadingViewScreen} />
       <Stack.Screen name="UnitForm" component={UnitFormScreen} />
       <Stack.Screen name="DriverTripTimeline" component={TripTimelineScreen} />
       <Stack.Screen name="DriverAddExpense" component={AddExpenseScreen} />
@@ -305,6 +313,12 @@ const AuthStack = ({ route }) => {
 
       <Stack.Screen name="ReportsList" component={ReportsScreen} />
       <Stack.Screen name="ReportDetails" component={ReportDetails} />
+      {/* Director trip reports */}
+      <Stack.Screen name="ExpenseReport" component={ExpenseReportScreen} />
+      <Stack.Screen name="MonthlyExpenseReport" component={MonthlyExpenseReportScreen} />
+      <Stack.Screen name="DelayedTripsReport" component={DelayedTripsReportScreen} />
+      <Stack.Screen name="TripPerformanceReport" component={TripPerformanceReportScreen} />
+      <Stack.Screen name="DirectorAI" component={DirectorAIScreen} />
     </Stack.Navigator>
   );
 };
@@ -350,6 +364,8 @@ const RootNavigation = () => {
 
   // Push notifications: token sync + listeners only while logged in
   usePushNotifications(!isLoading && !!token && isAuthenticated);
+  // Acknowledgement (SLA) minutes from the admin master
+  useSlaTimesSync(!isLoading && !!token && isAuthenticated);
 
   useEffect(() => {
     const bootstrap = async () => {

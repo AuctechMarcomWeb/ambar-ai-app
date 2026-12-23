@@ -67,7 +67,7 @@ const AccountsDashboard = ({ navigation }) => {
     },
     {
       id: 'loading',
-      title: 'Under Loading',
+      title: 'Under Process',
       subtitle: `(${data.loading.length} coming next)`,
       icon: 'package-variant-closed',
       gradient: Colors.gradients.gold,

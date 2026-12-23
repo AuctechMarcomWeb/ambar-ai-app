@@ -56,6 +56,14 @@ export const HOME_ROUTE = {
   [ROLE.DRIVER_TRANSPORTER]: 'DriverDashboard',
 };
 
+// ---------- Acknowledgement (SLA) time, minutes ----------
+// Defaults only. Real values come from Admin → Masters → Acknowledgement Time
+// (GET /sla-times, loaded by utils/slaTimes.js) and are written in place here,
+// so FLOWS[..].sla, slaOf() and GATE_WAIT_LIMIT always hold the master values.
+export const SLA = { gate: 30, assign: 30, loading: 180, billing: 30, exit: 30 };
+
+const fmtSla = m => (m % 60 === 0 && m >= 60 ? `${m / 60} hr${m > 60 ? 's' : ''}` : `${m} min`);
+
 // ---------- Flows ----------
 export const FLOWS = {
   Outward: {
@@ -64,7 +72,9 @@ export const FLOWS = {
     color: Colors.primary,
     gradient: Colors.gradients.green,
     short: 'Comes to LOAD our goods for a customer',
-    help: 'Gate → Transport Mgr allocates customer (30 min) → Dispatch loads (3 hrs) → Accounts bill & docs → Gate exit → customer journey.',
+    get help() {
+      return `Gate → Transport Mgr allocates customer (${fmtSla(SLA.assign)}) → Dispatch loads (${fmtSla(SLA.loading)}) → Accounts bill & docs (${fmtSla(SLA.billing)}) → Gate exit → customer journey.`;
+    },
     stages: [
       'Awaiting Allocation',
       'Loading',
@@ -93,7 +103,9 @@ export const FLOWS = {
     color: Colors.info,
     gradient: [Colors.info, Colors.primary2],
     short: 'Brings raw material / machinery to UNLOAD',
-    help: 'Gate → Transport Mgr assigns Unloading Mgr (30 min) → Unloading (3 hrs) → Gate exit. No billing, no customer journey.',
+    get help() {
+      return `Gate → Transport Mgr assigns Unloading Mgr (${fmtSla(SLA.assign)}) → Unloading (${fmtSla(SLA.loading)}) → Gate exit. No billing, no customer journey.`;
+    },
     stages: ['Awaiting Assignment', 'Unloading', 'Ready for Exit', 'Exited'],
     owners: [ROLE.TM, ROLE.UM, ROLE.GATE],
     actions: ['Assign Unloading Mgr', 'Unloading complete', 'Final gate exit'],
@@ -127,7 +139,19 @@ export const STAFF = {
   [ROLE.UM]: ['Mohan Lal', 'Rakesh Tiwari'],
 };
 
-export const GATE_WAIT_LIMIT = 30; // min – driver waiting at gate before Director alert
+export let GATE_WAIT_LIMIT = SLA.gate; // min – driver waiting at gate before alert (master: gate)
+
+// Write master values ({ gate, assign, loading, billing, exit }) into SLA,
+// FLOWS[..].sla and GATE_WAIT_LIMIT.
+export const setSlaMinutes = (minutes = {}) => {
+  Object.keys(SLA).forEach(k => {
+    const v = Number(minutes[k]);
+    if (Number.isFinite(v) && v > 0) SLA[k] = v;
+  });
+  FLOWS.Outward.sla.splice(0, FLOWS.Outward.sla.length, SLA.assign, SLA.loading, SLA.billing, SLA.exit);
+  FLOWS.Inward.sla.splice(0, FLOWS.Inward.sla.length, SLA.assign, SLA.loading, SLA.exit);
+  GATE_WAIT_LIMIT = SLA.gate;
+};
 export const DETENTION_LIMIT = 60; // min – at customer before flagged
 
 // ---------- Driver trip states ----------
