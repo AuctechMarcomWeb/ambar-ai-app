@@ -9,6 +9,7 @@ import { EmptyState, SectionCard } from '../../../components/Workflow/WorkflowUI
 import Colors from '../../../themes/colors';
 import { getMonthlyExpenseReport } from '../../../api/reports';
 import { MonthStepper, StatRow, KV, rupee, ym, reportStyles as rs } from './reportKit';
+import ReportFilters from './ReportFilters';
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -22,10 +23,12 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [filters, setFilters] = useState({});
+  const filterKey = JSON.stringify(filters);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await getMonthlyExpenseReport(month);
+    const res = await getMonthlyExpenseReport(month, JSON.parse(filterKey));
     if (res.success) {
       setData(res.data);
       setError('');
@@ -33,7 +36,7 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
       setError(res.status === 403 ? 'Only Director / Admin can see this report.' : res.message);
     }
     setLoading(false);
-  }, [month]);
+  }, [month, filterKey]);
 
   useEffect(() => {
     load();
@@ -50,6 +53,7 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
   return (
     <SubShell navigation={navigation} title="Monthly Expense Report" rightIcon="refresh" onRightPress={load}>
       <MonthStepper month={month} onChange={setMonth} />
+      <ReportFilters show={['company', 'driver', 'vehicle', 'type']} value={filters} onChange={setFilters} />
 
       <StatRow
         items={[
@@ -64,7 +68,7 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
       {loading ? (
         <ActivityIndicator color={Colors.primary} style={rs.loader} />
       ) : !days.length ? (
-        <EmptyState icon="calendar-blank-outline" text="No expenses this month" />
+        <EmptyState icon="calendar-blank-outline" text={Object.keys(filters).length ? 'No expenses this month for these filters' : 'No expenses this month'} />
       ) : (
         <>
           <SectionCard title="Month total by type" icon="chart-donut" tone="purple">

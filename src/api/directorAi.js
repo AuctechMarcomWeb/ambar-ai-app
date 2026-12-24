@@ -33,3 +33,56 @@ export const askDirectorAi = async (question, history = []) => {
     return fail(error, 'AI could not answer. Please try again.');
   }
 };
+
+/* ── Chat history (saved on the server, same in the app and the admin panel) ── */
+const ok = res => ({ success: true, data: res?.data?.data ?? null, message: '', status: res?.status ?? 200 });
+
+/** [{ id, title, updatedAt, count, questions[] }] newest first */
+export const listAiChats = async () => {
+  try {
+    return ok(await aiApi.get('/director/chats', { timeout: 20000 }));
+  } catch (error) {
+    return fail(error, 'Could not load chat history.');
+  }
+};
+
+/** { id, title, updatedAt, turns[] } */
+export const getAiChat = async id => {
+  try {
+    return ok(await aiApi.get(`/director/chats/${encodeURIComponent(id)}`, { timeout: 20000 }));
+  } catch (error) {
+    return fail(error, 'Could not open this chat.');
+  }
+};
+
+export const saveAiChat = async (id, turns) => {
+  try {
+    return ok(await aiApi.put(`/director/chats/${encodeURIComponent(id)}`, { turns }, { timeout: 20000 }));
+  } catch (error) {
+    return fail(error, 'Could not save this chat.');
+  }
+};
+
+export const importAiChats = async chats => {
+  try {
+    return ok(await aiApi.post('/director/chats/import', { chats }, { timeout: 30000 }));
+  } catch (error) {
+    return fail(error, 'Could not upload old chats.');
+  }
+};
+
+export const deleteAiChat = async id => {
+  try {
+    return ok(await aiApi.delete(`/director/chats/${encodeURIComponent(id)}`, { timeout: 20000 }));
+  } catch (error) {
+    return fail(error, 'Could not delete this chat.');
+  }
+};
+
+export const clearAiChats = async () => {
+  try {
+    return ok(await aiApi.delete('/director/chats', { timeout: 20000 }));
+  } catch (error) {
+    return fail(error, 'Could not clear history.');
+  }
+};

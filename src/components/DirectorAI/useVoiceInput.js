@@ -8,7 +8,7 @@
 // If the app was not rebuilt with the module, `available` turns false and
 // the caller falls back to the keyboard's mic.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Animated, PermissionsAndroid, Platform } from 'react-native';
 
 let SR = null;
 const loadSR = () => {
@@ -39,9 +39,17 @@ const askMicPermission = async () => {
   return res === PermissionsAndroid.RESULTS.GRANTED;
 };
 
+// Mic loudness → 0..1 (Android sends rmsdB about -2..10, iOS dBFS about -60..0)
+const toLevel = v => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const x = Platform.OS === 'ios' ? (n + 55) / 50 : (n + 2) / 12;
+  return Math.max(0, Math.min(1, x));
+};
+
 /**
  * const voice = useVoiceInput({ onPartial: setText, onFinal: text => ask(text) })
- * voice: { listening, available, error, start, stop }
+ * voice: { listening, available, error, volume (Animated 0..1), start, stop, cancel }
  * start() → 'ok' | 'unavailable' (use the keyboard mic) | 'error' (message in voice.error)
  */
 export default function useVoiceInput({ onPartial, onFinal }) {
@@ -50,13 +58,17 @@ export default function useVoiceInput({ onPartial, onFinal }) {
   const [error, setError] = useState('');
   const subs = useRef([]);
   const lastText = useRef('');
+  const volume = useRef(new Animated.Value(0)).current;
+  const level = useRef(0);
   const handlers = useRef({ onPartial, onFinal });
   handlers.current = { onPartial, onFinal };
 
-  const unsubscribe = () => {
+  const unsubscribe = useCallback(() => {
     subs.current.forEach(s => s?.remove?.());
     subs.current = [];
-  };
+    level.current = 0;
+    volume.setValue(0);
+  }, [volume]);
 
   const finish = useCallback(text => {
     unsubscribe();
@@ -64,7 +76,7 @@ export default function useVoiceInput({ onPartial, onFinal }) {
     const t = String(text || '').trim();
     lastText.current = '';
     if (t) handlers.current.onFinal?.(t);
-  }, []);
+  }, [unsubscribe]);
 
   const start = useCallback(async () => {
     setError('');
@@ -75,18 +87,23 @@ export default function useVoiceInput({ onPartial, onFinal }) {
     }
     try {
       if (!(await askMicPermission())) {
-        setError('Mic permission nahi mili. Settings → App → Permissions mein Microphone allow karein.');
+        setError('Microphone permission is off. Allow it in Settings → Apps → Permissions.');
         return 'error';
       }
       if (!(await sr.isRecognitionAvailable())) {
         setAvailable(false);
-        setError('Is phone par voice typing available nahi hai. Keyboard ka mic use karein.');
+        setError('Voice typing is not available on this phone. Use the mic on your keyboard.');
         return 'unavailable';
       }
       const ev = sr.speechRecogntionEvents;
       unsubscribe();
       lastText.current = '';
       subs.current = [
+        sr.addEventListener(ev.VOLUME_CHANGED, e => {
+          // smooth it so the glow breathes instead of flickering
+          level.current = level.current * 0.6 + toLevel(e?.value) * 0.4;
+          volume.setValue(level.current);
+        }),
         sr.addEventListener(ev.PARTIAL_RESULTS, e => {
           const v = e?.value || e?.results?.transcriptions?.[0]?.text || '';
           if (v) {
@@ -108,10 +125,10 @@ export default function useVoiceInput({ onPartial, onFinal }) {
           }
           setError(
             QUIET_CODES.includes(code)
-              ? 'Kuch sunai nahi diya. Mic dabakar dobara boliye.'
+              ? "Didn't catch that. Tap the mic and try again."
               : PERMISSION_CODES.includes(code)
-              ? 'Mic / speech permission allow karke mic dobara dabaiye.'
-              : 'Voice nahi chali. Dobara try karein ya type karein.',
+              ? 'Allow microphone / speech permission, then tap the mic again.'
+              : "Voice didn't work. Try again or type your question.",
           );
         }),
       ];
@@ -126,10 +143,10 @@ export default function useVoiceInput({ onPartial, onFinal }) {
         setAvailable(false);
         return 'unavailable';
       }
-      setError('Voice nahi chali. Dobara try karein ya type karein.');
+      setError("Voice didn't work. Try again or type your question.");
       return 'error';
     }
-  }, [finish]);
+  }, [finish, unsubscribe, volume]);
 
   const stop = useCallback(async () => {
     const sr = loadSR();
@@ -144,13 +161,25 @@ export default function useVoiceInput({ onPartial, onFinal }) {
     }, 1200);
   }, [finish]);
 
+  // Stop without sending anything
+  const cancel = useCallback(async () => {
+    unsubscribe();
+    lastText.current = '';
+    setListening(false);
+    try {
+      await loadSR()?.stopListening?.();
+    } catch (e) {
+      // ignore
+    }
+  }, [unsubscribe]);
+
   useEffect(
     () => () => {
       unsubscribe();
       if (SR) SR.stopListening?.().catch?.(() => {});
     },
-    [],
+    [unsubscribe],
   );
 
-  return { listening, available, error, start, stop, clearError: () => setError('') };
+  return { listening, available, error, volume, start, stop, cancel, clearError: () => setError('') };
 }

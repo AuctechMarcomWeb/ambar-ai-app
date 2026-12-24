@@ -6,6 +6,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Colors from '../../themes/colors';
 import { Text } from '../ScaledText/ScaledText';
+import { AI_GRADIENT } from './VoiceOverlay';
 
 const AiFab = ({ onPress, label = 'Ask AI' }) => {
   // Soft pulse ring so the Director notices it
@@ -37,8 +38,8 @@ const AiFab = ({ onPress, label = 'Ask AI' }) => {
         hitSlop={6}
         style={({ pressed }) => [s.btnShadow, pressed && s.pressed]}
       >
-        <LinearGradient colors={Colors.gradients.purple} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.btn}>
-          <MaterialCommunityIcons name="robot-happy-outline" size={24} color={Colors.white} />
+        <LinearGradient colors={AI_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.btn}>
+          <MaterialCommunityIcons name="star-four-points" size={24} color={Colors.white} />
           <Text style={s.label} maxFontSizeMultiplier={1.1}>
             {label}
           </Text>
@@ -56,7 +57,7 @@ const s = StyleSheet.create({
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
-    backgroundColor: Colors.accent,
+    backgroundColor: AI_GRADIENT[1],
   },
   btnShadow: {
     borderRadius: SIZE / 2,

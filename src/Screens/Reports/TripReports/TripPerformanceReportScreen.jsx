@@ -17,6 +17,7 @@ import {
   fmtDate,
   reportStyles as rs,
 } from './reportKit';
+import ReportFilters from './ReportFilters';
 
 const TABS = [
   { key: 'stages', label: 'Stages' },
@@ -29,13 +30,15 @@ const pctTone = p => (p == null ? 'navy' : p >= 90 ? 'green' : p >= 70 ? 'gold' 
 const TripPerformanceReportScreen = ({ navigation }) => {
   const [range, setRange] = useState('month');
   const [tab, setTab] = useState('stages');
-  const r = usePagedReport(getTripPerformanceReport, range);
+  const [filters, setFilters] = useState({});
+  const r = usePagedReport(getTripPerformanceReport, range, filters);
   const sm = r.body?.summary || {};
   const drivers = r.body?.drivers || [];
 
   return (
     <SubShell navigation={navigation} title="Trip Performance" rightIcon="refresh" onRightPress={r.reload}>
       <RangeChips value={range} onChange={setRange} />
+      <ReportFilters show={['driver', 'vehicle']} value={filters} onChange={setFilters} />
 
       <StatRow
         items={[
@@ -46,18 +49,7 @@ const TripPerformanceReportScreen = ({ navigation }) => {
         ]}
       />
 
-      <View style={st.tabs}>
-        {TABS.map(t => (
-          <TouchableOpacity
-            key={t.key}
-            onPress={() => setTab(t.key)}
-            style={[st.tab, tab === t.key && st.tabOn]}
-            activeOpacity={0.85}
-          >
-            <Text style={[st.tabText, tab === t.key && st.tabTextOn]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+
 
       {r.error ? <Text style={rs.error}>{r.error}</Text> : null}
 

@@ -80,9 +80,12 @@ const getReport = async (path, params = {}) => {
 /** Driver expenses: date, driver, vehicle, amount, type, distance, planned / actual time */
 export const getExpenseReport = (params = {}) => getReport('/expenses', params);
 
-/** Day × expense type for one month. @param {string} month YYYY-MM */
-export const getMonthlyExpenseReport = month =>
-  getReport('/expenses/monthly', month ? { month } : {});
+/** Day × expense type for one month. @param {string} month YYYY-MM, filters { driverId, vehicleId, expenseType, companyId } */
+export const getMonthlyExpenseReport = (month, filters = {}) =>
+  getReport('/expenses/monthly', { ...(month ? { month } : {}), ...filters });
+
+/** Lists for the report filter dropdowns: { drivers, vehicles, expenseTypes, companies } of { value, label, sub? } */
+export const getReportFilters = () => getReport('/filters');
 
 /** Late trips (stage SLA, road time over plan, delay reason) */
 export const getDelayedTripsReport = (params = {}) => getReport('/delayed-trips', params);

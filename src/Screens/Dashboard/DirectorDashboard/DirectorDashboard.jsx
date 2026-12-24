@@ -278,7 +278,7 @@ const DirectorDashboard = ({ navigation }) => {
       </SectionCard>
 
       {/* 6. People activity */}
-      <SectionCard title="Most Active People" icon="account-check-outline" tone="blue" actionLabel="Audit" onAction={() => go('ReportsList', { tab: 'audit' })}>
+      <SectionCard title="Most Active People" icon="account-check-outline" tone="blue">
         {director?.team?.length ? (
           director.team.map(u => (
             <View key={u.userId} style={styles.listRow}>

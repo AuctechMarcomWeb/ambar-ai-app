@@ -108,7 +108,6 @@ const AdminDashboard = ({ navigation }) => {
       active="Dashboard"
       onRefresh={load}
       alertsLink={{ route: 'ReportsList', params: { tab: 'reports' } }}
-      recentLink={{ route: 'ReportsList', params: { tab: 'audit' } }}
       unreadCount={sla.unacknowledged || 0}
       tiles={tiles}
       barsTitle="Today's Vehicle Movement"

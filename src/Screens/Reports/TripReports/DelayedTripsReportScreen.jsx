@@ -18,16 +18,19 @@ import {
   fmtDate,
   reportStyles as rs,
 } from './reportKit';
+import ReportFilters from './ReportFilters';
 
 const DelayedTripsReportScreen = ({ navigation }) => {
   const [range, setRange] = useState('month');
-  const r = usePagedReport(getDelayedTripsReport, range);
+  const [filters, setFilters] = useState({});
+  const r = usePagedReport(getDelayedTripsReport, range, filters);
   const sm = r.body?.summary || {};
   const worst = Object.entries(sm.lateByStage || {}).sort((a, b) => b[1] - a[1])[0];
 
   return (
     <SubShell navigation={navigation} title="Delay Trip Report" rightIcon="refresh" onRightPress={r.reload}>
       <RangeChips value={range} onChange={setRange} />
+      <ReportFilters show={['driver']} value={filters} onChange={setFilters} />
 
       <StatRow
         items={[

@@ -19,16 +19,20 @@ import {
   fmtDate,
   reportStyles as rs,
 } from './reportKit';
+import ReportFilters from './ReportFilters';
 
 const ExpenseReportScreen = ({ navigation }) => {
   const [range, setRange] = useState('month');
-  const r = usePagedReport(getExpenseReport, range);
+  const [filters, setFilters] = useState({});
+  const r = usePagedReport(getExpenseReport, range, filters);
+  const filtered = Object.keys(filters).length > 0;
   const summary = r.body?.summary || {};
   const top = (summary.byType || []).slice(0, 2);
 
   return (
     <SubShell navigation={navigation} title="Expense Report" rightIcon="refresh" onRightPress={r.reload}>
       <RangeChips value={range} onChange={setRange} />
+      <ReportFilters show={['driver', 'vehicle', 'type']} value={filters} onChange={setFilters} />
 
       <StatRow
         items={[
@@ -43,7 +47,7 @@ const ExpenseReportScreen = ({ navigation }) => {
       {r.loading ? (
         <ActivityIndicator color={Colors.primary} style={rs.loader} />
       ) : !r.rows.length ? (
-        <EmptyState icon="cash-remove" text="No expenses in this period" />
+        <EmptyState icon="cash-remove" text={filtered ? 'No expenses for these filters' : 'No expenses in this period'} />
       ) : (
         r.rows.map(e => {
           const late = e.plannedMins != null && e.actualMins != null && e.actualMins > e.plannedMins;
