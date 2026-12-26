@@ -10,10 +10,10 @@ import {
   Keyboard,
   StyleSheet,
   StatusBar,
+  Image,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, { Path, Polygon } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import colors from '../../../themes/colors';
@@ -26,19 +26,7 @@ const formatIndianPhone = digits => {
   return `${limited.slice(0, 5)} ${limited.slice(5)}`;
 };
 
-const BrandLogo = () => (
-  <Svg width={46} height={38} viewBox="0 0 120 96">
-    <Path
-      d="M58 8 L22 82 L38 82 L61 35 L75 60 L90 52 L66 8 Z"
-      fill={colors.primary2}
-    />
-    <Path
-      d="M18 84 C38 60, 68 47, 100 52 L94 65 C68 61, 43 70, 25 86 Z"
-      fill={colors.accent}
-    />
-    <Polygon points="75,66 96,63 102,76 81,76" fill={colors.gold} />
-  </Svg>
-);
+const LOGO = require('../../../assets/LoginScreenLogo.png');
 
 const LoginScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
@@ -137,7 +125,7 @@ const LoginScreen = ({ navigation }) => {
             </View>
 
             <View style={styles.logoBadge}>
-              <BrandLogo />
+              <Image source={LOGO} style={styles.logo} resizeMode="contain" />
             </View>
             <Text style={styles.brandName}>Amber AI</Text>
             <Text style={styles.brandTagline}>
@@ -274,13 +262,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoBadge: {
-    width: 76,
-    height: 76,
-    borderRadius: 22,
+    width: 112,
+    height: 112,
+    borderRadius: 30,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
+  logo: { width: 132, height: 132 },
   brandName: {
     marginTop: 14,
     fontSize: 28,
