@@ -111,7 +111,9 @@ const TermsScreen = ({ navigation }) => (
       </View>
     ))}
 
-    <Text style={styles.footer}>© {new Date().getFullYear()} {COMPANY_NAME}</Text>
+    <Text style={styles.poweredBy}>
+      Powered by <Text style={styles.poweredByBrand}>CoreCase</Text>
+    </Text>
   </SubShell>
 );
 
@@ -160,11 +162,21 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: Colors.SecondTitleColor || Colors.textSecondary,
   },
+  poweredBy: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: Colors.textSecondary || '#64748B',
+    marginTop: 18,
+  },
+  poweredByBrand: {
+    fontWeight: '700',
+    color: Colors.accent || Colors.primary,
+  },
   footer: {
     textAlign: 'center',
     fontSize: 12,
     color: Colors.textMuted,
-    marginTop: 18,
+    marginTop: 4,
     marginBottom: 8,
   },
 });

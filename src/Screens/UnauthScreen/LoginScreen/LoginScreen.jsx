@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import colors from '../../../themes/colors';
@@ -135,6 +136,14 @@ const LoginScreen = ({ navigation }) => {
 
           {/* Form */}
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
+            {/* Subtle Background Watermark (non-layout-affecting overlay) */}
+            <View style={styles.watermarkLayer} pointerEvents="none">
+              <Text style={styles.watermarkText}>AMBER AI</Text>
+              <Text style={[styles.watermarkText, styles.watermarkOffset]}>
+                CORECASE
+              </Text>
+            </View>
+
             <Text style={styles.title}>Welcome back</Text>
             <Text style={styles.subtitle}>
               Sign in with your registered mobile number to continue.
@@ -180,7 +189,7 @@ const LoginScreen = ({ navigation }) => {
                   <MaterialCommunityIcons
                     name="check-circle"
                     size={20}
-                    color="#16A34A"
+                    color={colors.primary}
                   />
                 )}
               </View>
@@ -206,15 +215,54 @@ const LoginScreen = ({ navigation }) => {
               </LinearGradient>
             </TouchableOpacity>
 
-            <View style={styles.secureRow}>
-              <MaterialCommunityIcons
-                name="lock-outline"
-                size={14}
-                color={colors.textSecondary}
-              />
-              <Text style={styles.secureText}>
-                Authorised company users only
-              </Text>
+            <View style={styles.footerSvgWrap}>
+              <Svg width={180} height={36} viewBox="0 0 180 36">
+                {/* Base Line */}
+                <Rect
+                  x="16"
+                  y="28"
+                  width="148"
+                  height="2"
+                  rx="1"
+                  fill={colors.neutral.border}
+                />
+                {/* Logistics Truck Mini Vector */}
+                <Rect
+                  x="38"
+                  y="11"
+                  width="26"
+                  height="13"
+                  rx="2"
+                  fill={colors.primary2}
+                />
+                <Path
+                  d="M65 15 L73 15 L77 20 L77 24 L65 24 Z"
+                  fill={colors.gold}
+                />
+                <Circle cx="45" cy="26" r="3" fill={colors.TitleColor} />
+                <Circle cx="71" cy="26" r="3" fill={colors.TitleColor} />
+
+                {/* Accent Nodes */}
+                <Circle cx="98" cy="18" r="2.5" fill={colors.accent} />
+                <Circle cx="110" cy="18" r="2.5" fill={colors.primary} />
+                <Circle cx="122" cy="18" r="2.5" fill={colors.gold} />
+
+                {/* Shield Check Accent */}
+                <Path
+                  d="M140 9 L148 12.5 V18.5 C148 23.2 144.6 26.8 140 28.5 C135.4 26.8 132 23.2 132 18.5 V12.5 Z"
+                  fill={colors.primaryBg}
+                  stroke={colors.accent}
+                  strokeWidth="1.4"
+                />
+                <Path
+                  d="M136.5 18.8 L139 21.3 L143.8 16.2"
+                  fill="none"
+                  stroke={colors.primary}
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
             </View>
           </View>
         </ScrollView>
@@ -293,12 +341,38 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 24,
     paddingTop: 30,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  watermarkLayer: {
+    position: 'absolute',
+    top: 36,
+    left: -24,
+    right: -24,
+    bottom: 24,
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    transform: [{ rotate: '-20deg' }],
+    zIndex: 0,
+  },
+  watermarkText: {
+    fontSize: 40,
+    fontFamily: FontFamily?.bold,
+    fontWeight: '800',
+    letterSpacing: 7,
+    color: colors.primaryBg,
+    opacity: 0.42,
+    includeFontPadding: false,
+  },
+  watermarkOffset: {
+    marginLeft: 24,
   },
   title: {
     fontSize: 24,
     fontFamily: FontFamily?.bold,
     fontWeight: '700',
     color: colors.TitleColor,
+    zIndex: 1,
   },
   subtitle: {
     marginTop: 6,
@@ -307,6 +381,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: FontFamily?.regular,
     color: colors.textSecondary,
+    zIndex: 1,
   },
   errorBox: {
     flexDirection: 'row',
@@ -315,6 +390,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 16,
+    zIndex: 1,
   },
   errorText: {
     flex: 1,
@@ -324,7 +400,7 @@ const styles = StyleSheet.create({
     color: colors.requiredColor,
   },
 
-  fieldGroup: { marginBottom: 22 },
+  fieldGroup: { marginBottom: 22, zIndex: 1 },
   fieldLabel: {
     marginBottom: 8,
     fontSize: 13,
@@ -368,7 +444,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
 
-  cta: { borderRadius: 14, overflow: 'hidden' },
+  cta: { borderRadius: 14, overflow: 'hidden', zIndex: 1 },
   ctaBusy: { opacity: 0.7 },
   ctaGradient: {
     height: 56,
@@ -381,17 +457,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textInverse,
   },
-  secureRow: {
-    flexDirection: 'row',
+  footerSvgWrap: {
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 18,
-  },
-  secureText: {
-    marginLeft: 6,
-    fontSize: 12,
-    fontFamily: FontFamily?.regular,
-    color: colors.textSecondary,
+    zIndex: 1,
   },
 });
 

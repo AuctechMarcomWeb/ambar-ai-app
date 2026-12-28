@@ -375,6 +375,12 @@ const Sidebar = ({ navigation }) => {
             );
           })}
         </ScrollView>
+
+        <View style={styles.poweredByFooter}>
+          <Text style={styles.poweredByText}>
+            Powered by <Text style={styles.poweredByBrand}>CoreCase</Text>
+          </Text>
+        </View>
       </View>
     </AppLayout>
   );
@@ -645,5 +651,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
+  },
+  poweredByFooter: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral.border,
+  },
+  poweredByText: {
+    fontSize: 11.5,
+    fontFamily: FontFamily?.regular,
+    color: colors.textSecondary,
+  },
+  poweredByBrand: {
+    fontFamily: FontFamily?.bold,
+    fontWeight: '700',
+    color: colors.primary2,
   },
 });

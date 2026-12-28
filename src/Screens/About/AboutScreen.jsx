@@ -51,12 +51,6 @@ const AboutScreen = ({ navigation }) => (
       <View style={styles.hero}>
         {/* <Image source={logo} style={styles.logo} resizeMode="contain" /> */}
         <Text style={styles.appName}>{APP_NAME}</Text>
-        {/* <Text style={styles.tagline}>Factory vehicle and trip workflow</Text> */}
-        {/* <View style={styles.versionBadge}>
-          <Text style={styles.versionText}>
-            Version {APP_VERSION} • Build {APP_BUILD}
-          </Text>
-        </View> */}
       </View>
 
       <View style={[styles.sectionBlock, styles.sectionDivider]}>
@@ -123,8 +117,8 @@ const AboutScreen = ({ navigation }) => (
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.footer}>
-        © {new Date().getFullYear()} {COMPANY_NAME}
+      <Text style={styles.poweredBy}>
+        Powered by <Text style={styles.poweredByBrand}>CoreCase</Text>
       </Text>
     </View>
   </SubShell>
@@ -213,11 +207,21 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   linkText: { fontSize: 14, fontWeight: '600', color: Colors.TitleColor },
+  poweredBy: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 20,
+  },
+  poweredByBrand: {
+    fontWeight: '700',
+    color: Colors.accent,
+  },
   footer: {
     textAlign: 'center',
     fontSize: 12,
     color: Colors.textMuted,
-    marginTop: 20,
+    marginTop: 4,
   },
 });
 

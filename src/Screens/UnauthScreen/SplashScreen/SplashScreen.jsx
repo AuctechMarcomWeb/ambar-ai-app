@@ -50,9 +50,20 @@ const SplashScreen = ({ navigation }) => {
     return () => clearTimeout(timer);
   }, [navigation, fadeAnim, scaleAnim, loadingAnim]);
 
+  const bgGradient = Colors?.gradients?.brand || [
+    Colors?.primaryDark || '#071447',
+    Colors?.primary2 || '#0B1F5C',
+    '#13307F',
+  ];
+
+  const brandGreen = Colors?.primary || Colors?.success || '#1E9E3A';
+  const goldAccent = Colors?.gold || '#F5B800';
+  const dockBg = Colors?.primaryDark || '#071447';
+  const white = Colors?.white || '#FFFFFF';
+
   return (
     <LinearGradient
-      colors={['#07182E', '#0D294D', '#163A66']}
+      colors={bgGradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
       style={styles.container}
@@ -67,20 +78,20 @@ const SplashScreen = ({ navigation }) => {
           },
         ]}
       >
-        {/* Amber "A" Mark */}
+        {/* Amber "A" Mark (Matches Header Branding) */}
         <Svg width={wp('22%')} height={wp('18%')} viewBox="0 0 120 96">
-          {/* White Upper/Left A Structure */}
+          {/* White A Structure */}
           <Path
             d="M58 8 L20 84 L38 84 L62 34 L76 62 L92 54 L66 8 Z"
-            fill="#FFFFFF"
+            fill={white}
           />
-          {/* Orange Sweeping Ribbon */}
+          {/* Green Sweeping Ribbon */}
           <Path
             d="M16 86 C36 62, 68 48, 102 52 L96 66 C68 62, 42 72, 24 88 Z"
-            fill="#FF7A00"
+            fill={brandGreen}
           />
-          {/* Soft Gold Accent Tip */}
-          <Polygon points="76,68 98,64 104,78 82,78" fill="#FBBF24" />
+          {/* Gold Accent Tip */}
+          <Polygon points="76,68 98,64 104,78 82,78" fill={goldAccent} />
         </Svg>
 
         {/* Brand Title: Amber AI */}
@@ -91,7 +102,7 @@ const SplashScreen = ({ navigation }) => {
 
         {/* Tagline */}
         <Text style={styles.tagline}>
-          Integrated Operations, Monitoring,{'\n'}Alerts and AI Response System
+          Operations Control Center{'\n'}Integrated Monitoring, Alerts & AI Response
         </Text>
       </Animated.View>
 
@@ -104,82 +115,90 @@ const SplashScreen = ({ navigation }) => {
           preserveAspectRatio="xMidYMid slice"
         >
           {/* Horizon / Ground */}
-          <Rect x="0" y="138" width="400" height="82" fill="#4A5A6A" />
-          <Rect x="0" y="138" width="400" height="8" fill="#64748B" />
+          <Rect x="0" y="138" width="400" height="82" fill={Colors?.labelColor || '#475569'} />
+          <Rect x="0" y="138" width="400" height="8" fill={Colors?.secondary || '#64748B'} />
 
           {/* Warehouse Main Building (Left/Center) */}
-          <Polygon points="65,44 215,24 215,142 65,142" fill="#CBD5E1" />
+          <Polygon
+            points="65,44 215,24 215,142 65,142"
+            fill={Colors?.inputBorder || '#CBD5E1'}
+          />
           {/* Warehouse Side Wall (Right) */}
-          <Polygon points="215,24 355,48 355,142 215,142" fill="#E2E8F0" />
+          <Polygon
+            points="215,24 355,48 355,142 215,142"
+            fill={Colors?.neutral?.border || '#E2E8F0'}
+          />
           {/* Roof Trim */}
           <Polygon
             points="58,44 215,20 362,48 355,54 215,28 65,50"
-            fill="#94A3B8"
+            fill={Colors?.placeHolderColor || '#94A3B8'}
           />
 
           {/* Loading Dock Bays */}
           <G>
-            <Rect x="232" y="76" width="24" height="58" fill="#1E293B" />
-            <Rect x="266" y="78" width="24" height="56" fill="#1E293B" />
-            <Rect x="300" y="80" width="24" height="54" fill="#1E293B" />
+            <Rect x="232" y="76" width="24" height="58" fill={Colors?.SecondTitleColor || '#1E293B'} />
+            <Rect x="266" y="78" width="24" height="56" fill={Colors?.SecondTitleColor || '#1E293B'} />
+            <Rect x="300" y="80" width="24" height="54" fill={Colors?.SecondTitleColor || '#1E293B'} />
           </G>
 
-          {/* Parked Yellow Truck Near Right Dock */}
+          {/* Parked Gold Truck Near Right Dock */}
           <G transform="translate(322, 108)">
-            <Rect x="0" y="10" width="28" height="22" rx="3" fill="#F59E0B" />
-            <Rect x="4" y="13" width="12" height="8" rx="1" fill="#1E293B" />
-            <Rect x="0" y="28" width="32" height="5" fill="#334155" />
+            <Rect x="0" y="10" width="28" height="22" rx="3" fill={goldAccent} />
+            <Rect x="4" y="13" width="12" height="8" rx="1" fill={Colors?.SecondTitleColor || '#1E293B'} />
+            <Rect x="0" y="28" width="32" height="5" fill={Colors?.labelColor || '#475569'} />
           </G>
 
           {/* Main Logistics Truck (Left-Center) */}
           <G transform="translate(28, 86)">
             {/* White Cargo Container */}
-            <Rect x="0" y="4" width="108" height="44" rx="3" fill="#F8FAFC" />
-            <Rect x="0" y="44" width="108" height="5" fill="#94A3B8" />
-            {/* Orange Cab */}
+            <Rect x="0" y="4" width="108" height="44" rx="3" fill={Colors?.cardColorLight || '#F8FAFC'} />
+            <Rect x="0" y="44" width="108" height="5" fill={Colors?.placeHolderColor || '#94A3B8'} />
+            {/* Green/Gold Cab */}
             <Path
               d="M110 14 L132 14 L140 28 L140 48 L110 48 Z"
-              fill="#FF7A00"
+              fill={brandGreen}
             />
-            <Polygon points="115,18 129,18 134,28 115,28" fill="#1E293B" />
+            <Polygon points="115,18 129,18 134,28 115,28" fill={Colors?.SecondTitleColor || '#1E293B'} />
             {/* Lower Chassis */}
-            <Rect x="2" y="48" width="140" height="5" fill="#1E293B" />
+            <Rect x="2" y="48" width="140" height="5" fill={Colors?.SecondTitleColor || '#1E293B'} />
             {/* Wheels */}
-            <Rect x="18" y="46" width="14" height="14" rx="7" fill="#0F172A" />
-            <Rect x="84" y="46" width="14" height="14" rx="7" fill="#0F172A" />
-            <Rect x="118" y="46" width="14" height="14" rx="7" fill="#0F172A" />
+            <Rect x="18" y="46" width="14" height="14" rx="7" fill={Colors?.TitleColor || '#111A3A'} />
+            <Rect x="84" y="46" width="14" height="14" rx="7" fill={Colors?.TitleColor || '#111A3A'} />
+            <Rect x="118" y="46" width="14" height="14" rx="7" fill={Colors?.TitleColor || '#111A3A'} />
           </G>
 
           {/* Small White Vehicle Far Left */}
           <G transform="translate(-8, 106)">
-            <Rect x="0" y="6" width="32" height="22" rx="3" fill="#E2E8F0" />
-            <Rect x="4" y="26" width="10" height="8" rx="4" fill="#0F172A" />
-            <Rect x="20" y="26" width="10" height="8" rx="4" fill="#0F172A" />
+            <Rect x="0" y="6" width="32" height="22" rx="3" fill={Colors?.neutral?.border || '#E2E8F0'} />
+            <Rect x="4" y="26" width="10" height="8" rx="4" fill={Colors?.TitleColor || '#111A3A'} />
+            <Rect x="20" y="26" width="10" height="8" rx="4" fill={Colors?.TitleColor || '#111A3A'} />
           </G>
         </Svg>
       </Animated.View>
 
       {/* Bottom Curved Dock & Loading Indicator */}
       <Animated.View style={[styles.bottomDock, { opacity: loadingAnim }]}>
-        {/* Orange Accent Curve Strip on Bottom-Left */}
+        {/* Green & Gold Accent Curve Strip on Bottom-Left */}
         <Svg
           width={wp('100%')}
-          height={hp('18%')}
+          height={hp('20%')}
           viewBox="0 0 400 140"
           style={styles.curveSvg}
           preserveAspectRatio="none"
         >
-          {/* Orange Accent Arc */}
-          <Path d="M0 78 Q90 36 155 18 L155 28 Q92 46 0 92 Z" fill="#FF7A00" />
+          {/* Green Accent Arc */}
+          <Path d="M0 78 Q90 36 155 18 L155 28 Q92 46 0 92 Z" fill={brandGreen} />
           {/* Deep Navy Curved Base */}
-          <Path d="M0 88 Q200 10 400 88 L400 140 L0 140 Z" fill="#07182E" />
+          <Path d="M0 88 Q200 10 400 88 L400 140 L0 140 Z" fill={dockBg} />
         </Svg>
 
         <View style={styles.loadingContent}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
+          <ActivityIndicator size="large" color={white} />
           <Text style={styles.loadingText}>Initializing...</Text>
+          <Text style={styles.poweredByText}>
+            Powered by <Text style={styles.poweredByHighlight}>CoreCase</Text>
+          </Text>
           <Text style={styles.footerText}>
-            © Amber Packages India Pvt. Ltd.
           </Text>
         </View>
       </Animated.View>
@@ -206,23 +225,24 @@ const styles = StyleSheet.create({
     fontSize: wp('9.5%'),
     fontFamily: FontFamily?.bold || undefined,
     fontWeight: '700',
-    color: Colors?.white || '#FFFFFF',
+    color: Colors?.textInverse || Colors?.white || '#FFFFFF',
     letterSpacing: -0.5,
   },
   brandAI: {
     fontSize: wp('9.5%'),
     fontFamily: FontFamily?.bold || undefined,
     fontWeight: '700',
-    color: '#FF7A00',
+    color: Colors?.primary || Colors?.success || '#1E9E3A',
     letterSpacing: -0.5,
   },
   tagline: {
     fontSize: FontSize?.sm || wp('3.6%'),
     fontFamily: FontFamily?.regular || undefined,
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: Colors?.glass ? 'rgba(255, 255, 255, 0.9)' : '#FFFFFF',
+    opacity: Colors?.opacity?.high || 0.95,
     textAlign: 'center',
     lineHeight: hp('2.6%'),
-    marginTop: hp('1%'),
+    marginTop: hp('0.8%'),
   },
   sceneWrapper: {
     width: '100%',
@@ -230,7 +250,7 @@ const styles = StyleSheet.create({
   },
   bottomDock: {
     width: '100%',
-    height: hp('19%'),
+    height: hp('21%'),
     justifyContent: 'flex-end',
     alignItems: 'center',
     position: 'relative',
@@ -250,14 +270,27 @@ const styles = StyleSheet.create({
     fontSize: FontSize?.sm || wp('3.6%'),
     fontFamily: FontFamily?.medium || undefined,
     fontWeight: '500',
-    color: '#FFFFFF',
+    color: Colors?.textInverse || '#FFFFFF',
     marginTop: hp('1%'),
+  },
+  poweredByText: {
+    fontSize: FontSize?.xs || wp('3.1%'),
+    fontFamily: FontFamily?.regular || undefined,
+    color: Colors?.glass ? 'rgba(255, 255, 255, 0.8)' : '#FFFFFF',
+    opacity: 0.82,
+    marginTop: hp('0.6%'),
+  },
+  poweredByHighlight: {
+    fontFamily: FontFamily?.semibold || FontFamily?.bold || undefined,
+    fontWeight: '600',
+    color: Colors?.gold || '#F5B800',
   },
   footerText: {
     fontSize: FontSize?.xs || wp('2.9%'),
     fontFamily: FontFamily?.regular || undefined,
-    color: 'rgba(255, 255, 255, 0.65)',
-    marginTop: hp('0.5%'),
+    color: Colors?.glass ? 'rgba(255, 255, 255, 0.65)' : '#FFFFFF',
+    opacity: Colors?.opacity?.medium || 0.7,
+    marginTop: hp('0.35%'),
   },
 });
 

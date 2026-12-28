@@ -20,16 +20,16 @@ import { ROLE_MENUS } from '../../config/menuConfig';
 
 import { APP_VERSION, APP_BUILD } from '../../utils/appInfo';
 const MENU_ITEMS = [
-  {
-    id: 0,
-    icon: 'robot-happy-outline',
-    label: 'Ask Amber AI',
-    description: 'Get insights & smart actions',
-    routeName: 'AIAssistant',
-    menuKey: 'ReportsAI',
-    color: '#FF7A00',
-    bgColor: '#FFF5EB',
-  },
+  // {
+  //   id: 0,
+  //   icon: 'robot-happy-outline',
+  //   label: 'Ask Amber AI',
+  //   description: 'Get insights & smart actions',
+  //   routeName: 'AIAssistant',
+  //   menuKey: 'ReportsAI',
+  //   color: '#FF7A00',
+  //   bgColor: '#FFF5EB',
+  // },
   // {
   //   id: 1,
   //   icon: 'file-check-outline',
