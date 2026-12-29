@@ -11,10 +11,18 @@ import {
   StyleSheet,
   StatusBar,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
-import Svg, { Path, Rect, Circle } from 'react-native-svg';
+import LinearGradient from '../../../components/common/LinearGradient';
+import Svg, {
+  Path,
+  Rect,
+  Circle,
+  Defs,
+  LinearGradient as SvgGradient,
+  Stop,
+} from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import colors from '../../../themes/colors';
@@ -29,8 +37,28 @@ const formatIndianPhone = digits => {
 
 const LOGO = require('../../../assets/LoginScreenLogo.png');
 
+// Header background drawn with SVG, sized from the header's real layout,
+// so it always fills the whole header (iOS + Android, any screen size)
+const HeaderBackground = ({ w, h }) =>
+  w > 0 && h > 0 ? (
+    <Svg style={StyleSheet.absoluteFill} width={w} height={h}>
+      <Defs>
+        <SvgGradient id="loginHeader" x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={colors.gradients.purple[0]} />
+          <Stop offset="1" stopColor={colors.gradients.purple[1]} />
+        </SvgGradient>
+      </Defs>
+      <Rect x="0" y="0" width={w} height={h} fill="url(#loginHeader)" />
+    </Svg>
+  ) : null;
+
 const LoginScreen = ({ navigation }) => {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  // smaller logo / spacing on short or narrow phones (iPhone SE, mini)
+  const compact = height < 720 || width < 360;
+  const badge = compact ? 88 : 112;
+  const [headerSize, setHeaderSize] = useState({ w: 0, h: 0 });
   const scrollRef = useRef(null);
 
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -97,14 +125,24 @@ const LoginScreen = ({ navigation }) => {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.scrollContent}
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
         >
           {/* Header */}
-          <LinearGradient
-            colors={colors.gradients.purple}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.header, { paddingTop: insets.top + 12 }]}
+          <View
+            onLayout={e => {
+              const { width: w, height: h } = e.nativeEvent.layout;
+              setHeaderSize(p => (p.w === w && p.h === h ? p : { w, h }));
+            }}
+            style={[
+              styles.header,
+              {
+                paddingTop: insets.top + (compact ? 4 : 12),
+                paddingBottom: compact ? 44 : 56,
+              },
+            ]}
           >
+            <HeaderBackground w={headerSize.w} h={headerSize.h} />
             <View style={styles.circleLarge} />
             <View style={styles.circleSmall} />
 
@@ -125,14 +163,23 @@ const LoginScreen = ({ navigation }) => {
               )}
             </View>
 
-            <View style={styles.logoBadge}>
-              <Image source={LOGO} style={styles.logo} resizeMode="contain" />
+            <View
+              style={[
+                styles.logoBadge,
+                { width: badge, height: badge, borderRadius: badge * 0.27 },
+              ]}
+            >
+              <Image
+                source={LOGO}
+                style={{ width: badge * 1.18, height: badge * 1.18 }}
+                resizeMode="contain"
+              />
             </View>
             <Text style={styles.brandName}>Amber AI</Text>
             <Text style={styles.brandTagline}>
               Business operations, in one workspace
             </Text>
-          </LinearGradient>
+          </View>
 
           {/* Form */}
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
@@ -277,7 +324,9 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1 },
 
   header: {
+    width: '100%',
     alignItems: 'center',
+    backgroundColor: colors.gradients.purple[0],
     paddingHorizontal: 20,
     paddingBottom: 56,
     overflow: 'hidden',
@@ -310,15 +359,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoBadge: {
-    width: 112,
-    height: 112,
-    borderRadius: 30,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  logo: { width: 132, height: 132 },
   brandName: {
     marginTop: 14,
     fontSize: 28,
@@ -328,6 +373,7 @@ const styles = StyleSheet.create({
   },
   brandTagline: {
     marginTop: 4,
+    textAlign: 'center',
     fontSize: 13.5,
     fontFamily: FontFamily?.regular,
     color: 'rgba(255,255,255,0.85)',

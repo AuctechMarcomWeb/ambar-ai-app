@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Text, MAX_FONT_SCALE } from '../ScaledText/ScaledText';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../common/LinearGradient';
 
 import Colors from '../../themes/colors';
 import DashboardHeader from '../DashboardHeader/DashboardHeader';

@@ -7,7 +7,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../components/common/LinearGradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FontFamily, FontSize } from '../../themes/typography';

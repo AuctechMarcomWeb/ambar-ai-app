@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../common/LinearGradient';
 import { useDispatch } from 'react-redux';
 
 import Colors from '../../themes/colors';

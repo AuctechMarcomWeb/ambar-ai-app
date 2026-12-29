@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../common/LinearGradient';
 
 import Colors from '../../themes/colors';
 import {

@@ -6,7 +6,7 @@ import {
   Animated,
   ActivityIndicator,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../../components/common/LinearGradient';
 import Svg, { Path, Rect, Polygon, G } from 'react-native-svg';
 import {
   widthPercentageToDP as wp,

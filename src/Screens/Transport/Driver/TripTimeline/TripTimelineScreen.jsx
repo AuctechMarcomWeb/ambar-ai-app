@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../../../components/common/LinearGradient';
 import { useSelector } from 'react-redux';
 import { useFocusEffect } from '@react-navigation/native';
 

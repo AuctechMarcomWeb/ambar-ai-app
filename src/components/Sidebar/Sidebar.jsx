@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../common/LinearGradient';
 import Svg, { Path, Polygon } from 'react-native-svg';
 
 import { FontFamily, FontSize } from '../../themes/typography';

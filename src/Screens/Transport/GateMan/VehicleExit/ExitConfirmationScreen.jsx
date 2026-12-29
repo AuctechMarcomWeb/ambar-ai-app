@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../../../components/common/LinearGradient';
 
 import { FontFamily, FontSize } from '../../../../themes/typography';
 import colors from '../../../../themes/colors';

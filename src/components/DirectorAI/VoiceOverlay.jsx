@@ -3,7 +3,7 @@
 // breathe with the Director's voice. Stop → question is sent.
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Modal, Pressable, StatusBar, StyleSheet, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../common/LinearGradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../ScaledText/ScaledText';

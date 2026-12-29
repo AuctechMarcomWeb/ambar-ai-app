@@ -2,7 +2,7 @@
 // Tap → opens the full Amber AI screen.
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../common/LinearGradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Colors from '../../themes/colors';
 import { Text } from '../ScaledText/ScaledText';

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Text, MAX_FONT_SCALE } from '../../../components/ScaledText/ScaledText';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../../components/common/LinearGradient';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 

@@ -15,7 +15,7 @@ import {
 import { useDispatch } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../../components/common/LinearGradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import colors from '../../../themes/colors';
