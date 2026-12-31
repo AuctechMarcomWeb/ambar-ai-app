@@ -2,8 +2,8 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // const BASE_URL = 'http://4axbx2e2qhbdzqt6suih5yea.185.185.126.205.sslip.io/api/v1';
-export const BASE_URL = 'http://192.168.1.33:9004/api/v1';
-// const BASE_URL = 'https://amberapis.auctech.in/api/v1';
+// export const BASE_URL = 'http://192.168.1.33:9004/api/v1';
+const BASE_URL = 'https://amberapis.auctech.in/api/v1';
 let _cachedToken = null;
 
 export const setCachedToken = token => {
