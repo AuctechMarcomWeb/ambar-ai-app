@@ -38,6 +38,8 @@ export const ELEVATED_ROLES = [
   ROLE.ADMIN,
   ROLE.DIRECTOR,
   ROLE.HOD,
+  // Fleet Controller can do every Gate / TM / Dispatch / Accounts step
+  ROLE.FLEET_CONTROLLER,
 ];
 export const isElevated = role => ELEVATED_ROLES.includes(normalizeRole(role));
 

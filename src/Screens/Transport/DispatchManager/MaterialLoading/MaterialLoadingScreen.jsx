@@ -161,7 +161,7 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
   // Dispatch: details / start / complete loading (full screen).
   // Transport Manager & others: separate view-only screen.
   const isDispatch = useSelector(s =>
-    hasRole(s.user?.user || s.user?.profile, [ROLE.DISPATCH]),
+    hasRole(s.user?.user || s.user?.profile, [ROLE.DISPATCH, ROLE.FLEET_CONTROLLER]),
   );
   const open = v =>
     navigation.navigate(isDispatch ? 'LoadingDetails' : 'TMLoadingView', {

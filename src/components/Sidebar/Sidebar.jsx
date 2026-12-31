@@ -86,7 +86,7 @@ const MENU_ITEMS = [
     icon: 'account-group-outline',
     route: 'PartyMaster',
     menuKey: 'Transport',
-    roles: [ROLE.GATE, ROLE.SUPERADMIN, ROLE.ADMIN],
+    roles: [ROLE.GATE, ROLE.FLEET_CONTROLLER, ROLE.SUPERADMIN, ROLE.ADMIN],
     tint: colors.infoBg,
     accent: colors.info,
   },
@@ -106,7 +106,7 @@ const MENU_ITEMS = [
     icon: 'map-marker-path',
     route: 'LiveTrips',
     menuKey: 'Transport',
-    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.FLEET_CONTROLLER],
+    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC],
     tint: colors.primaryBg,
     accent: colors.accent,
   },
@@ -389,7 +389,7 @@ const Sidebar = ({ navigation }) => {
 
         <View style={styles.poweredByFooter}>
           <Text style={styles.poweredByText}>
-            Powered by <Text style={styles.poweredByBrand}>CoreCase</Text>
+            Powered by <Text style={styles.poweredByBrand}>corecace</Text>
           </Text>
         </View>
       </View>

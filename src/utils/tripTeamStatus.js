@@ -141,7 +141,9 @@ export const currentTeam = trip =>
 
 // ---------- full log timeline ----------
 
+// First match wins – Fleet Controller first so their steps are tracked as theirs
 const ROLE_NAME = {
+  FLEET_CONTROLLER: 'Fleet Controller',
   GATE: 'Gate',
   TRANSPORT_MANAGER: 'Transport Manager',
   DISPATCH: 'Dispatch Manager',
@@ -152,7 +154,7 @@ const ROLE_NAME = {
   HOD: 'HOD',
 };
 
-const ACTION_TEXT = {
+export const ACTION_TEXT = {
   ARRIVED_AT_FACTORY: ['Arrived at factory', 'फैक्ट्री पहुँचे', 'factory'],
   GATE_IN: ['Gate-In done', 'गेट-इन हुआ', 'login-variant'],
   TRIP_ASSIGNED: [

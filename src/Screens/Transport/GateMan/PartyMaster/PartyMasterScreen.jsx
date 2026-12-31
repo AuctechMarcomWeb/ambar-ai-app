@@ -30,6 +30,13 @@ const TABS = [
   { id: 'supplier', label: 'Suppliers', icon: 'truck-delivery-outline' },
 ];
 
+// "Added by Ravi (Fleet Controller)" – who added the record, for tracking
+const addedBy = x => {
+  const u = x?.createdByUser;
+  if (!u?.name) return '';
+  return `Added by ${u.name}${u.isFleetController ? ' (Fleet Controller)' : ''}`;
+};
+
 const toRow = {
   customer: c => ({
     id: c.id,
@@ -37,6 +44,7 @@ const toRow = {
     code: c.partyCode || '',
     mobile: c.mobileNumber || '',
     extra: c.city || '',
+    addedBy: addedBy(c),
   }),
   supplier: v => ({
     id: v.id,
@@ -44,6 +52,7 @@ const toRow = {
     code: v.vendorCode || '',
     mobile: v.mobileNumber || '',
     extra: v.vendorType || '',
+    addedBy: addedBy(v),
   }),
 };
 
@@ -199,6 +208,11 @@ const PartyMasterScreen = ({ navigation, route }) => {
                     <Text style={styles.sub} numberOfLines={1}>
                       {[r.code, r.mobile, r.extra].filter(Boolean).join(' • ')}
                     </Text>
+                    {r.addedBy ? (
+                      <Text style={styles.by} numberOfLines={1}>
+                        {r.addedBy}
+                      </Text>
+                    ) : null}
                   </View>
                   {r.id === justAdded ? <Text style={styles.newTag}>New</Text> : null}
                 </View>
@@ -294,6 +308,7 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 14, fontWeight: '800', color: colors.primary },
   name: { fontSize: 14, fontWeight: '700', color: colors.TitleColor },
   sub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  by: { fontSize: 11, color: colors.primary, marginTop: 2, fontWeight: '600' },
   newTag: { fontSize: 11, fontWeight: '800', color: colors.primary },
   more: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 6 },
 });

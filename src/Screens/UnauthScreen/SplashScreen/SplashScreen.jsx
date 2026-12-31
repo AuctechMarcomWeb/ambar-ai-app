@@ -19,7 +19,7 @@ import { FontFamily, FontSize } from '../../../themes/typography';
 
 // Same logo as the login screen / app icon
 const LOGO = require('../../../assets/LoginScreenLogo.png');
-const BADGE = wp('36%');
+const BADGE = wp('60%');
 
 const SplashScreen = ({ navigation }) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -184,7 +184,7 @@ const SplashScreen = ({ navigation }) => {
           <ActivityIndicator size="large" color={white} />
           <Text style={styles.loadingText}>Initializing...</Text>
           <Text style={styles.poweredByText}>
-            Powered by <Text style={styles.poweredByHighlight}>CoreCase</Text>
+            Powered by <Text style={styles.poweredByHighlight}>corecace</Text>
           </Text>
           <Text style={styles.footerText}>
           </Text>
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     width: BADGE,
     height: BADGE,
     borderRadius: BADGE * 0.27,
-    backgroundColor: Colors?.white || '#FFFFFF',
+  backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

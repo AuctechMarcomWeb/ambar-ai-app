@@ -118,7 +118,7 @@ const AboutScreen = ({ navigation }) => (
       </View>
 
       <Text style={styles.poweredBy}>
-        Powered by <Text style={styles.poweredByBrand}>CoreCase</Text>
+        Powered by <Text style={styles.poweredByBrand}>corecace</Text>
       </Text>
     </View>
   </SubShell>

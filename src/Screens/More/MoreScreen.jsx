@@ -105,7 +105,7 @@ const MENU_ITEMS = [
     description: 'Add a customer or supplier',
     routeName: 'PartyMaster',
     menuKey: 'Transport',
-    roles: ['GATE', 'SUPERADMIN', 'ADMIN'],
+    roles: ['GATE', 'FLEET_CONTROLLER', 'SUPERADMIN', 'ADMIN'],
     color: '#1E9E3A',
     bgColor: '#EAF7EE',
   },

@@ -112,7 +112,7 @@ const TermsScreen = ({ navigation }) => (
     ))}
 
     <Text style={styles.poweredBy}>
-      Powered by <Text style={styles.poweredByBrand}>CoreCase</Text>
+      Powered by <Text style={styles.poweredByBrand}>corecace</Text>
     </Text>
   </SubShell>
 );

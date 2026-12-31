@@ -63,9 +63,9 @@ const customerAddress = c =>
 
 const LoadingDetailsScreen = ({ navigation, route }) => {
   const now = useNow();
-  // Loading / unloading actions belong to Dispatch only
+  // Loading / unloading actions belong to Dispatch (and the Fleet Controller)
   const canAct = useSelector(s =>
-    hasRole(s.user?.user || s.user?.profile, [ROLE.DISPATCH]),
+    hasRole(s.user?.user || s.user?.profile, [ROLE.DISPATCH, ROLE.FLEET_CONTROLLER]),
   );
   // Local copy: updated after start / edit so the screen moves to the next step
   const [sel, setSel] = useState(route?.params?.row || {});

@@ -1,6 +1,9 @@
-// Fleet Controller dashboard – view only.
-// Data: GET /reports/fleet → every vehicle's live position, late list,
-// drivers free / busy, today's gate-in / gate-out / completed.
+// Fleet Controller dashboard.
+// Data: GET /reports/fleet → work waiting at each desk (Gate, Transport
+// Manager, Dispatch, Billing), the steps this user did, every vehicle's live
+// position, late list, drivers free / busy, today's gate-in / gate-out.
+// Tap a desk to open that role's dashboard and do its work: every step is
+// logged under the Fleet Controller's own name (see "Done by you").
 // Tap a count to filter the vehicle list; tap a vehicle on a trip to open it
 // in Live Trips. Pull to refresh; auto refresh every minute while open.
 import React, { useCallback, useMemo, useState } from 'react';
@@ -30,6 +33,7 @@ import {
 import { getFleetDashboard } from '../../../api/reports';
 import { useNow } from '../../../hooks/useWorkflow';
 import { fmtDur, minsSince } from '../../../utils/workflow';
+import { ACTION_TEXT, fmtWhen } from '../../../utils/tripTeamStatus';
 
 const REFRESH_MS = 60 * 1000;
 const MAX_ROWS = 150;
@@ -44,6 +48,62 @@ const STATE = {
   MAINTENANCE: { label: 'Maintenance', icon: 'wrench-outline', tone: 'red' },
 };
 const FILTERS = ['ALL', 'LATE', ...Object.keys(STATE)];
+const MY_ROWS = 8;
+
+// Desks the Fleet Controller can work at: stats from `roles`, opens that role's dashboard
+const DESKS = [
+  {
+    key: 'GATE',
+    title: 'Gate Man',
+    icon: 'gate',
+    tone: 'gold',
+    route: 'GateDashboard',
+    main: r => ({ value: (r.waitingGateIn || 0) + (r.readyForExit || 0), text: 'at gate / exit' }),
+    lines: r => [`Gate-in ${r.waitingGateIn || 0} · Exit ${r.readyForExit || 0}`, `Today in ${r.gateInToday || 0} · out ${r.gateOutToday || 0}`],
+  },
+  {
+    key: 'TRANSPORT_MANAGER',
+    title: 'Transport Manager',
+    icon: 'clipboard-account-outline',
+    tone: 'blue',
+    route: 'TransportManagerDashboard',
+    main: r => ({ value: r.count || 0, text: 'to assign' }),
+    lines: () => ['Allocate vehicle to Dispatch'],
+  },
+  {
+    key: 'DISPATCH',
+    title: 'Dispatch',
+    icon: 'package-variant-closed',
+    tone: 'purple',
+    route: 'DispatchManagerDashboard',
+    main: r => ({ value: r.count || 0, text: 'to load' }),
+    lines: r => [`Loaded today ${r.loadedToday || 0}`],
+  },
+  {
+    key: 'ACCOUNT',
+    title: 'Billing',
+    icon: 'file-document-outline',
+    tone: 'green',
+    route: 'AccountsDashboard',
+    main: r => ({ value: r.count || 0, text: 'bill pending' }),
+    lines: r => [`Billed today ${r.billedToday || 0}`],
+  },
+];
+
+// "Gate-In done", "Loading complete" … (undo / edit logged as CANCELLED + metadata)
+const actionText = a => {
+  if (a.kind === 'ADDED') return `${a.step} added`;
+  if (a.action === 'CANCELLED' && a.kind === 'UNDO') {
+    return a.step === 'LOADING_START' ? 'Loading start reverted' : `${String(a.step || 'Step').replace(/_/g, ' ').toLowerCase()} undone`;
+  }
+  if (a.kind === 'EDIT') return `${String(a.step || 'Step').replace(/_/g, ' ').toLowerCase()} edited`;
+  return ACTION_TEXT[a.action]?.[0] || String(a.action || '').replace(/_/g, ' ').toLowerCase();
+};
+const ADDED_ICON = { Vehicle: 'truck-plus-outline', Driver: 'account-plus-outline', User: 'account-plus-outline', Customer: 'account-tie-outline', Supplier: 'storefront-outline', Transporter: 'truck-cargo-container' };
+const actionIcon = a =>
+  a.kind === 'ADDED'
+    ? ADDED_ICON[a.step] || 'plus-circle-outline'
+    : a.kind === 'EDIT' ? 'pencil-outline' : a.action === 'CANCELLED' ? 'undo-variant' : ACTION_TEXT[a.action]?.[2] || 'history';
 
 const FleetDashboard = ({ navigation }) => {
   const now = useNow(30000);
@@ -107,21 +167,22 @@ const FleetDashboard = ({ navigation }) => {
   const drivers = sm.drivers || { total: 0, busy: 0, free: 0 };
   const today = sm.today || {};
   const late = data?.late || [];
+  const myActions = data?.myActions || [];
 
   return (
     <DashboardShell navigation={navigation} active="FleetDashboard" onRefresh={load}>
-      <HeroCard
+      {/* <HeroCard
         title="Fleet Control"
         subtitle={`${sm.totalVehicles ?? 0} vehicles · ${
           (st.AT_GATE || 0) + (st.INSIDE || 0) + (st.ON_ROAD || 0) + (st.RETURNING || 0)
-        } on a trip · view only`}
+        } on a trip · ${data?.myActionsToday ?? 0} steps by you today`}
         icon="truck-cargo-container"
         chips={[
           `Today in ${today.gateIn ?? 0}`,
           `Out ${today.gateOut ?? 0}`,
           `Completed ${today.completed ?? 0}`,
         ]}
-      />
+      /> */}
 
       {error ? (
         <InfoNote icon="alert-circle-outline" tone="red">
@@ -133,7 +194,80 @@ const FleetDashboard = ({ navigation }) => {
         <ActivityIndicator color={Colors.primary} style={styles.loader} />
       ) : (
         <>
-          <StatGrid items={stats} />
+          {/* Desks: work waiting at each role – tap to open and do it */}
+          <SectionCard title="Work desks" icon="account-hard-hat-outline" tone="navy">
+            <Text style={styles.deskHint}>Tap a desk to work as that role. Every step is saved under your name.</Text>
+            <View style={styles.deskGrid}>
+              {DESKS.map(d => {
+                const r = data?.roles?.[d.key] || {};
+                const m = d.main(r);
+                const t = TONES[d.tone];
+                return (
+                  <TouchableOpacity
+                    key={d.key}
+                    activeOpacity={0.85}
+                    onPress={() => navigation?.navigate?.(d.route)}
+                    style={[styles.desk, { borderColor: t.bg }]}
+                  >
+                    <View style={styles.deskTop}>
+                      <View style={[styles.deskIcon, { backgroundColor: t.bg }]}>
+                        <MaterialCommunityIcons name={d.icon} size={18} color={t.fg} />
+                      </View>
+                      {r.late ? <Pill label={`${r.late} late`} tone="red" /> : null}
+                    </View>
+                    <Text style={styles.deskTitle} numberOfLines={1}>
+                      {d.title}
+                    </Text>
+                    <View style={styles.deskMain}>
+                      <Text style={[styles.deskValue, { color: t.fg }]}>{m.value}</Text>
+                      <Text style={styles.deskText}>{m.text}</Text>
+                    </View>
+                    {d.lines(r).map(line => (
+                      <Text key={line} style={styles.deskLine} numberOfLines={1}>
+                        {line}
+                      </Text>
+                    ))}
+                    <View style={styles.deskOpen}>
+                      <Text style={[styles.deskOpenText, { color: t.fg }]}>Open</Text>
+                      <MaterialCommunityIcons name="chevron-right" size={16} color={t.fg} />
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </SectionCard>
+
+          {/* Steps this Fleet Controller did – for tracking */}
+          <SectionCard title={`Done by you (${data?.myActionsToday ?? 0} today)`} icon="account-check-outline" tone="green">
+            {myActions.length ? (
+              myActions.slice(0, MY_ROWS).map(a => (
+                <TouchableOpacity
+                  key={a.id}
+                  activeOpacity={0.8}
+                  onPress={() => a.tripId && navigation?.navigate?.('LiveTrips', { tripId: a.tripId, at: Date.now() })}
+                  style={styles.myRow}
+                >
+                  <View style={styles.myIcon}>
+                    <MaterialCommunityIcons name={actionIcon(a)} size={16} color={Colors.success} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.myTitle} numberOfLines={1}>
+                      {actionText(a)}
+                    </Text>
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {a.kind === 'ADDED' ? a.name || '-' : [a.vehicleNo, a.tripNumber].filter(Boolean).join(' · ') || 'Trip'}
+                      {a.note ? ` · ${a.note}` : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.myAt}>{fmtWhen(a.at)}</Text>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <EmptyState icon="history" text="Steps you do at any desk show here" />
+            )}
+          </SectionCard>
+
+          {/* <StatGrid items={stats} /> */}
 
           {/* Late right now – most overdue first */}
           <SectionCard
@@ -352,6 +486,42 @@ const styles = StyleSheet.create({
   vTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mins: { fontSize: 12.5, fontWeight: '800', color: Colors.textSecondary },
   minsLate: { color: Colors.danger },
+  deskHint: { fontSize: 12, color: Colors.textSecondary, marginBottom: 10 },
+  deskGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  desk: {
+    width: '48.5%',
+    padding: 11,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    backgroundColor: Colors.white,
+  },
+  deskTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  deskIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  deskTitle: { fontSize: 13.5, fontWeight: '800', color: Colors.TitleColor },
+  deskMain: { flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 4 },
+  deskValue: { fontSize: 22, fontWeight: '900' },
+  deskText: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
+  deskLine: { fontSize: 11.5, color: Colors.textSecondary, marginTop: 2 },
+  deskOpen: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  deskOpenText: { fontSize: 12.5, fontWeight: '800' },
+  myRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    borderTopWidth: 1,
+    borderTopColor: Colors.neutral.border,
+  },
+  myIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.successBg,
+  },
+  myTitle: { fontSize: 13, fontWeight: '700', color: Colors.TitleColor },
+  myAt: { fontSize: 11, color: Colors.textSecondary, textAlign: 'right', maxWidth: 90 },
   more: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', marginTop: 8 },
 });
 

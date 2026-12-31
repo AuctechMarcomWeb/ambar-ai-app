@@ -43,7 +43,14 @@ const HeaderBackground = ({ w, h }) =>
   w > 0 && h > 0 ? (
     <Svg style={StyleSheet.absoluteFill} width={w} height={h}>
       <Defs>
-        <SvgGradient id="loginHeader" x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
+        <SvgGradient
+          id="loginHeader"
+          x1="0"
+          y1="0"
+          x2={w}
+          y2={h}
+          gradientUnits="userSpaceOnUse"
+        >
           <Stop offset="0" stopColor={colors.gradients.purple[0]} />
           <Stop offset="1" stopColor={colors.gradients.purple[1]} />
         </SvgGradient>
@@ -171,7 +178,11 @@ const LoginScreen = ({ navigation }) => {
             >
               <Image
                 source={LOGO}
-                style={{ width: badge * 1.18, height: badge * 1.18 }}
+                style={{
+                  width: badge * 1.18,
+                  height: badge * 1.18,
+                  backgroundColor: 'transparent',
+                }}
                 resizeMode="contain"
               />
             </View>
@@ -187,7 +198,7 @@ const LoginScreen = ({ navigation }) => {
             <View style={styles.watermarkLayer} pointerEvents="none">
               <Text style={styles.watermarkText}>AMBER AI</Text>
               <Text style={[styles.watermarkText, styles.watermarkOffset]}>
-                CORECASE
+                CORECACE
               </Text>
             </View>
 
@@ -359,10 +370,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoBadge: {
-    backgroundColor: colors.white,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   brandName: {
     marginTop: 14,
