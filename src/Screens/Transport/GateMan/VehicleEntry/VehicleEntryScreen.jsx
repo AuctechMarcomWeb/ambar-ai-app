@@ -31,9 +31,12 @@ import { toast } from '../../../../utils/workflow';
 
 const CATEGORIES = [
   { key: 'registered', label: 'Registered', icon: 'truck-check-outline' },
-  { key: 'other', label: 'Add Private Vehicle', icon: 'account-plus-outline' },
+  {
+    key: 'register',
+    label: 'Vehicle Registration',
+    icon: 'account-plus-outline',
+  },
 ];
-
 
 // gateState from /trips/gate/vehicles:
 //   ARRIVED   → driver marked arrival, gate-in that trip
@@ -68,10 +71,14 @@ const toEntryVehicle = v => ({
     '-',
   driverBusyTrip: v.openTrip ? '' : v.assignedDriverUser?.busyTrip || '',
   company: v.ownerTransporter || v.ownershipType || '-',
+  isPrivate: String(v.ownershipType || '').toLowerCase() === 'private',
+  // Private vehicle: customer of its last trip → pre-selected at gate-in
+  lastCustomerId: v.lastCustomer?.id || '',
+  lastSupplierId: v.lastSupplier?.id || '',
+  lastMovement: v.lastMovement || '',
   location: '-',
   movementCategory: '',
 });
-
 
 const VehicleEntryScreen = ({ navigation, route }) => {
   const [vehicles, setVehicles] = useState([]);
@@ -121,12 +128,17 @@ const VehicleEntryScreen = ({ navigation, route }) => {
   }, [vehicles, searchText]);
 
   const handleTabPress = key => {
-    if (key === 'other') {
-      navigation?.navigate?.('OtherVehicleEntry');
+    if (key === 'register') {
+      navigation?.navigate?.('VehicleRegistration');
       return;
     }
     setActiveTab('registered');
   };
+
+  // Back from registration → show the new vehicle in the list
+  useEffect(() => {
+    if (route?.params?.search) setSearchText(String(route.params.search));
+  }, [route?.params?.search, route?.params?.at]);
 
   // Opens the Gate-In form screen.
   // override = driver picked on the Add Vehicle screen (direct entry only)
@@ -231,6 +243,21 @@ const VehicleEntryScreen = ({ navigation, route }) => {
     const isArrived = vehicle.gateState === 'ARRIVED';
     const useOverride = override?.driverId && !isArrived;
     const driverId = useOverride ? override.driverId : vehicle.driverId || '';
+    // Private: customer / supplier picked at registration, else the vehicle's
+    // saved customer / last trip's supplier. Movement: registration tab, else last trip.
+    const fromReg = !!(override?.customerId || override?.vendorId);
+    const presetCustomerId = vehicle.isPrivate
+      ? fromReg ? override.customerId || '' : vehicle.lastCustomerId || ''
+      : '';
+    const presetVendorId = vehicle.isPrivate
+      ? fromReg ? override.vendorId || '' : vehicle.lastSupplierId || ''
+      : '';
+    const presetMovement = !vehicle.isPrivate
+      ? ''
+      : (fromReg && override.movement) ||
+        (vehicle.lastMovement === 'INLOADING' && presetVendorId ? 'INLOADING' : '') ||
+        (vehicle.lastMovement === 'OUTLOADING' && presetCustomerId ? 'OUTLOADING' : '') ||
+        (presetCustomerId ? 'OUTLOADING' : presetVendorId ? 'INLOADING' : '');
     const driverName = useOverride
       ? override.driverName
       : vehicle.driverId || isArrived
@@ -244,9 +271,14 @@ const VehicleEntryScreen = ({ navigation, route }) => {
         vehicleId: vehicle.vehicleId,
         number: vehicle.number,
         type: vehicle.type,
+        company: vehicle.company,
         tripNumber: vehicle.tripNumber,
         driverId,
         driverName: driverName === '-' ? '' : driverName,
+        isPrivate: !!vehicle.isPrivate,
+        ...(presetCustomerId ? { customerId: presetCustomerId } : {}),
+        ...(presetVendorId ? { vendorId: presetVendorId } : {}),
+        ...(presetMovement ? { movement: presetMovement } : {}),
         arrivedAt: isArrived
           ? vehicle.trip?.arrivedAtFactoryAt || vehicle.trip?.createdAt || ''
           : '',
@@ -278,6 +310,9 @@ const VehicleEntryScreen = ({ navigation, route }) => {
     handleVehiclePress(v, {
       driverId: openReq.driverId,
       driverName: openReq.driverName,
+      customerId: openReq.customerId,
+      vendorId: openReq.vendorId,
+      movement: openReq.movement,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicles, openReq?.at]);
@@ -384,6 +419,27 @@ const VehicleEntryScreen = ({ navigation, route }) => {
             })}
           </View>
 
+          {/* Visitor vehicle that is not in the master: simple entry, no trip */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={styles.visitorLink}
+            onPress={() => navigation?.navigate?.('OtherVehicleEntry')}
+          >
+            <MaterialCommunityIcons
+              name="account-clock-outline"
+              size={18}
+              color={colors.primary}
+            />
+            <Text style={styles.visitorLinkText}>
+              Visitor vehicle (not registered)? Visitor Entry
+            </Text>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={18}
+              color={colors.primary}
+            />
+          </TouchableOpacity>
+
           {/* Vehicle List */}
           <View style={styles.listSection}>
             <View style={styles.listHeader}>
@@ -409,7 +465,7 @@ const VehicleEntryScreen = ({ navigation, route }) => {
                 <Text style={styles.emptyTitle}>No vehicles found</Text>
                 <Text style={styles.emptySubtitle}>
                   {vehicles.length === 0
-                    ? 'No registered vehicle yet. Use Add Private Vehicle to add one.'
+                    ? 'No registered vehicle yet. Use Vehicle / Driver Registration to add one.'
                     : 'Try a different vehicle number, driver or trip number.'}
                 </Text>
               </View>
@@ -469,6 +525,22 @@ const VehicleEntryScreen = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
+  visitorLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.primaryBg,
+  },
+  visitorLinkText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

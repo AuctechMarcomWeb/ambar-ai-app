@@ -18,6 +18,7 @@ const ACTIVITY = {
   TRIP_ASSIGNED: ['assigned to dispatch', 'account-arrow-right-outline', Colors.info, Colors.infoBg],
   ACKNOWLEDGE_DELAY: ['delay acknowledged', 'hand-okay', Colors.warning, Colors.warningBg],
   LOADING_STARTED: ['loading started', 'progress-wrench', Colors.accent, Colors.primaryBg],
+  LOADING_START_REVERTED: ['loading start reverted', 'undo-variant', Colors.warning, Colors.warningBg],
   LOADING_COMPLETE: ['loading complete', 'package-variant', Colors.success, Colors.successBg],
   BILL_GENERATED: ['bill generated', 'file-check-outline', Colors.accent, Colors.primaryBg],
   GATE_OUT: ['exited factory', 'logout-variant', Colors.accent, Colors.primaryBg],

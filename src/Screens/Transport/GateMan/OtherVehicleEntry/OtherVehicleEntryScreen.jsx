@@ -1,7 +1,7 @@
-// Gate: Add Private Vehicle (guest / client / other vehicle).
+// Gate: Visitor vehicle that is NOT registered (guest / client / other vehicle).
 // Simple entry: POST /gate-visits (GateVisit INSIDE) → Entry Confirmation.
 // Private vehicles are NOT saved in the Vehicle master. No trip / gate-in
-// modal. Exit is done from Vehicle Exit → Private tab.
+// modal. Exit is done from Vehicle Exit → Visitor tab (no invoice check).
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -77,7 +77,7 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
     });
   };
 
-  const handleSubmitEntry = async () => {
+  const handleSubmitEntry = async (confirmedRegistered = false) => {
     if (saving) return;
     const number = otherVehicleNumber.trim().toUpperCase();
     const type =
@@ -106,14 +106,19 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
       return;
     }
 
-    // A company / transporter vehicle must use the trip gate-in
+    // A registered vehicle may come only as a visitor (no loading / unloading):
+    // confirm first. For a trip the gate uses the Registered list (Gate-In).
     const existing = masterVehicles.find(
       v => normRegNo(v.registrationNumber) === normRegNo(number),
     );
-    if (existing) {
+    if (existing && !confirmedRegistered) {
       Alert.alert(
         'Registered Vehicle',
-        `${existing.registrationNumber} is a registered vehicle. Do its entry from the Registered list.`,
+        `${existing.registrationNumber} is registered. Enter it as a visitor (no trip)?\n\nFor loading / unloading, open it from the Registered list instead.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Visitor Entry', onPress: () => handleSubmitEntry(true) },
+        ],
       );
       return;
     }
@@ -145,7 +150,7 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
         mobile: otherMobile.trim() || '—',
         business: otherBusinessName.trim(),
         company: otherBusinessName.trim(),
-        purpose: otherPurpose.trim() || 'Private / guest visit',
+        purpose: otherPurpose.trim() || 'Visitor',
         type,
         status: 'other',
       },
@@ -336,7 +341,7 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
 
         <BackHeader
           navigation={navigation}
-          title="Add Private Vehicle"
+          title="Visitor Vehicle"
           onBackPress={() => navigation.goBack()}
         />
 
@@ -351,7 +356,7 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
             contentContainerStyle={styles.scrollContent}
           >
             <View style={styles.formCard}>
-              <Text style={styles.sectionTitle}>Private Vehicle Entry</Text>
+              <Text style={styles.sectionTitle}>Visitor Vehicle Entry</Text>
               <Text style={styles.sectionSubtitle}>
                 Enter details manually for guest, client, or other vehicles.
               </Text>
@@ -414,7 +419,7 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
 
               <TouchableOpacity
                 activeOpacity={0.85}
-                onPress={handleSubmitEntry}
+                onPress={() => handleSubmitEntry()}
                 disabled={saving}
                 style={[styles.submitBtn, saving && styles.submitDisabled]}
               >
@@ -432,7 +437,7 @@ const OtherVehicleEntryScreen = ({ navigation }) => {
                     />
 
                     <Text style={styles.submitBtnText}>
-                      {saving ? 'Saving...' : 'Confirm Private Entry'}
+                      {saving ? 'Saving...' : 'Confirm Visitor Entry'}
                     </Text>
                   </View>
                 </View>

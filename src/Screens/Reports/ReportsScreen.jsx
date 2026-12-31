@@ -42,7 +42,7 @@ const REPORTS = [
   {
     route: 'TripPerformanceReport',
     title: 'Trip Performance Report',
-    description: 'Stage times, on-time % and driver-wise performance',
+    description: 'Stage times, on-time %, return time and driver-wise performance',
     filters: 'Driver · Vehicle',
     icon: 'speedometer',
     color: '#2563EB',

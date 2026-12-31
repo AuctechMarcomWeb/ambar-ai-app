@@ -33,6 +33,7 @@ const FormScreen = ({
   footer,
   children,
   contentStyle,
+  scrollTopKey, // changes (e.g. wizard step) → scroll back to the top
 }) => {
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
@@ -63,6 +64,11 @@ const FormScreen = ({
       () => {},
     );
   }, []);
+
+  useEffect(() => {
+    if (scrollTopKey === undefined) return;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollTopKey]);
 
   useEffect(() => {
     const sub = Keyboard.addListener('keyboardDidShow', () =>

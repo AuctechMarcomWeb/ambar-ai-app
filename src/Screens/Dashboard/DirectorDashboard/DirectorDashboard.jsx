@@ -21,7 +21,12 @@ import {
   InfoNote,
   EmptyState,
 } from '../../../components/Workflow/WorkflowUI';
-import { getDashboardReport, getDirectorReport } from '../../../api/reports';
+import {
+  getDashboardReport,
+  getDirectorReport,
+  getDelayedTripsReport,
+  getTripPerformanceReport,
+} from '../../../api/reports';
 import AiFab from '../../../components/DirectorAI/AiFab';
 import { fmtDur, ROLE_LABEL } from '../../../utils/workflow';
 import { formatTripDate } from '../../../utils/trip';
@@ -93,19 +98,39 @@ const KpiGrid = ({ items }) => {
   );
 };
 
+// Dashboard range → YYYY-MM-DD dates for the trip reports (same days as /reports/dashboard)
+const RANGE_DAYS = { today: 0, '7d': 6, '30d': 29 };
+const ymdLocal = d =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const rangeDates = key => {
+  const end = new Date();
+  const start = new Date(end.getTime() - (RANGE_DAYS[key] ?? 0) * 86400000);
+  return { startDate: ymdLocal(start), endDate: ymdLocal(end) };
+};
+const mins = m => (m ? fmtDur(m) : '–');
+
 const DirectorDashboard = ({ navigation }) => {
   const [range, setRange] = useState('today');
   const [report, setReport] = useState(null);
   const [director, setDirector] = useState(null);
+  const [returns, setReturns] = useState(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async (key = range) => {
-    const [r, d] = await Promise.all([
+    const dates = { ...rangeDates(key), page: 1, limit: 1 };
+    const [r, d, perf, del] = await Promise.all([
       getDashboardReport(key, { slaLimit: 100 }),
       getDirectorReport(key),
+      getTripPerformanceReport(dates),
+      getDelayedTripsReport(dates),
     ]);
     if (r.success) setReport(r.data);
     if (d.success) setDirector(d.data);
+    // Return journeys: optional, never blocks the dashboard
+    setReturns({
+      perf: perf.success ? perf.summary || {} : null,
+      delayed: del.success ? del.summary || {} : null,
+    });
     const failed = !r.success ? r : !d.success ? d : null;
     setError(
       failed ? (failed.status === 403 ? 'This dashboard is for the Director only.' : failed.message) : '',
@@ -127,6 +152,11 @@ const DirectorDashboard = ({ navigation }) => {
   const sla = report?.sla || { items: [] };
   const stages = director?.stages || [];
   const masters = director?.masters || { usersByRole: {} };
+  const statusCounts = live.statusCounts || {};
+  const returningNow = (statusCounts.UNLOADING_COMPLETE || 0) + (statusCounts.RETURN_TO_FACTORY || 0);
+  const notStartedReturn = statusCounts.UNLOADING_COMPLETE || 0;
+  const perfSm = returns?.perf || {};
+  const delSm = returns?.delayed || {};
 
   // SLA overdue right now, grouped by team
   const byOwner = (sla.items || []).reduce((acc, i) => {
@@ -188,6 +218,30 @@ const DirectorDashboard = ({ navigation }) => {
             { label: 'Inward', value: live.inward || 0, color: Colors.warning },
           ]}
         />
+      </SectionCard>
+
+      {/* 1b. Return journeys: unloading done → back at the factory gate */}
+      <SectionCard
+        title="Return Journeys"
+        icon="keyboard-return"
+        tone="green"
+        actionLabel="Delays"
+        onAction={() => go('DelayedTripsReport')}
+      >
+        <KpiGrid
+          items={[
+            { label: 'Returning Now', value: returningNow, icon: 'truck-fast-outline', tone: 'green', onPress: () => go('TripPerformanceReport') },
+            { label: 'Returned', value: returns?.perf ? perfSm.returnedTrips ?? 0 : '–', icon: 'home-import-outline', tone: 'blue', onPress: () => go('TripPerformanceReport') },
+            { label: 'Late Returns', value: returns?.delayed ? delSm.returnDelayed ?? 0 : '–', icon: 'clock-alert-outline', tone: 'red', onPress: () => go('DelayedTripsReport') },
+            { label: 'Avg Return', value: mins(perfSm.avgReturnMins), icon: 'timer-outline', tone: 'gold', onPress: () => go('TripPerformanceReport') },
+          ]}
+        />
+        <Text style={[styles.rowMeta, styles.returnNote]}>
+          {notStartedReturn ? `${notStartedReturn} unloaded, return not started · ` : ''}
+          {delSm.returningLate ? `${delSm.returningLate} late & still on the way · ` : ''}
+          {delSm.returnDelayed ? `Avg return delay ${mins(delSm.avgReturnDelayMins)} · ` : ''}
+          Expected return = planned road time + 15 min
+        </Text>
       </SectionCard>
 
       {/* 2. Flow in range */}
@@ -314,6 +368,20 @@ const DirectorDashboard = ({ navigation }) => {
       {/* 8. Expenses */}
       <SectionCard title={`Trip Expenses • ${rupee(period.expenseTotal)}`} icon="cash-multiple" tone="gold">
         <Text style={styles.rowMeta}>{period.expenseCount || 0} expense entries by drivers</Text>
+        {/* Split by trip leg: before unloading vs on the way back to the factory */}
+        <View style={styles.listRow}>
+          <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>
+            Onward trip ({period.onwardExpenseCount || 0})
+          </Text>
+          <Text style={styles.amount}>{rupee(period.onwardExpenseTotal)}</Text>
+        </View>
+        <TouchableOpacity activeOpacity={0.7} style={styles.listRow} onPress={() => go('ExpenseReport')}>
+          <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>
+            Return trip ({period.returnExpenseCount || 0})
+          </Text>
+          <Text style={styles.amount}>{rupee(period.returnExpenseTotal)}</Text>
+        </TouchableOpacity>
+        {(director?.expenses || []).length ? <Text style={[styles.rowMeta, { marginTop: 8 }]}>Top expenses</Text> : null}
         {(director?.expenses || []).map(e => (
           <View key={e.description} style={styles.listRow}>
             <Text style={[styles.rowTitle, { flex: 1 }]} numberOfLines={1}>{e.description}</Text>
@@ -347,6 +415,7 @@ const DirectorDashboard = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  returnNote: { marginTop: 10 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   kpi: {
     width: '48.5%',

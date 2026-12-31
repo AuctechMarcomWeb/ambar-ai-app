@@ -19,6 +19,7 @@ import {
   reportStyles as rs,
 } from './reportKit';
 import ReportFilters from './ReportFilters';
+import { formatDateTime } from '../../../components/Formparts';
 
 const DelayedTripsReportScreen = ({ navigation }) => {
   const [range, setRange] = useState('month');
@@ -37,8 +38,19 @@ const DelayedTripsReportScreen = ({ navigation }) => {
           { label: 'Delayed', value: `${sm.delayedTrips ?? 0}/${sm.totalTrips ?? 0}`, tone: 'red' },
           { label: 'Delayed %', value: `${sm.delayedPct ?? 0}%`, tone: 'gold' },
           { label: 'Avg road delay', value: fmtMins(sm.avgTravelDelayMins), tone: 'purple' },
+          {
+            label: 'Late returns',
+            value: String(sm.returnDelayed ?? 0),
+            tone: sm.returnDelayed ? 'red' : 'blue',
+          },
         ]}
       />
+      {sm.returnDelayed ? (
+        <Text style={rs.note}>
+          Avg return delay: {fmtMins(sm.avgReturnDelayMins)}
+          {sm.returningLate ? ` · ${sm.returningLate} still on the way` : ''}
+        </Text>
+      ) : null}
       {worst && worst[1] ? (
         <Text style={rs.note}>
           Most late stage: {worst[0]} ({worst[1]} trips)
@@ -69,6 +81,13 @@ const DelayedTripsReportScreen = ({ navigation }) => {
               {t.travelDelayMins ? (
                 <Pill label={`Road +${fmtMins(t.travelDelayMins)}`} tone="red" icon="truck-fast-outline" />
               ) : null}
+              {t.returnDelayMins ? (
+                <Pill
+                  label={`Return +${fmtMins(t.returnDelayMins)}`}
+                  tone="red"
+                  icon="home-import-outline"
+                />
+              ) : null}
               {t.stages
                 .filter(s => s.late)
                 .map(s => (
@@ -84,7 +103,41 @@ const DelayedTripsReportScreen = ({ navigation }) => {
               danger={!!t.travelDelayMins}
             />
             <KV label="Time inside factory" value={fmtMins(t.factoryMins)} />
+            {t.return ? (
+              <>
+                <KV
+                  label="Expected return"
+                  value={t.return.plannedMins == null ? '-' : fmtMins(t.return.plannedMins)}
+                />
+                <KV
+                  label={
+                    t.return.state === 'RETURNING'
+                      ? 'Return (on the way)'
+                      : 'Actual return'
+                  }
+                  value={t.return.totalMins == null ? '-' : fmtMins(t.return.totalMins)}
+                  danger={!!t.returnDelayMins}
+                />
+                {t.return.startDelayMins != null ? (
+                  <KV label="Return start delay" value={fmtMins(t.return.startDelayMins)} />
+                ) : null}
+              </>
+            ) : null}
             {t.delayReason ? <Text style={rs.reason}>Reason: {t.delayReason}</Text> : null}
+            {/* Dispatch: why loading was late + Start Loading reverted by mistake */}
+            {t.loadingAck ? (
+              <Text style={rs.reason}>
+                {t.movementCategory === 'INLOADING' ? 'Unloading' : 'Loading'} late: {t.loadingAck.reason}
+                {t.loadingAck.expectedBy ? ` · expected ${formatDateTime(new Date(t.loadingAck.expectedBy))}` : ''}
+                {t.loadingAck.by ? ` · ${t.loadingAck.by}` : ''}
+              </Text>
+            ) : null}
+            {(t.loadingReverts || []).map((rv, i) => (
+              <Text key={`rv${i}`} style={[rs.reason, { color: Colors.danger }]}>
+                Start reverted {formatDateTime(new Date(rv.at))}
+                {rv.by ? ` by ${rv.by}` : ''}: {rv.reason}
+              </Text>
+            ))}
           </View>
         ))
       )}

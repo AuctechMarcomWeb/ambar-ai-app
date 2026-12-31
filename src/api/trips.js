@@ -102,9 +102,17 @@ export const gateIn = payload => post('/gate-in', payload);
 export const gateEntry = payload => post('/gate-entry', payload);
 
 /**
- * @param {{ tripId: string, note?: string }} payload
+ * Outward: `invoiceNumbers` = every invoice number from the driver's papers.
+ * @param {{ tripId: string, note?: string, invoiceNumbers?: string[] }} payload
  */
 export const gateOut = payload => post('/gate-out', payload);
+
+/**
+ * Gate: check one typed invoice number. Returns { match, total } only –
+ * the real invoice numbers are never sent to the gate.
+ * @param {{ tripId: string, invoiceNumber: string }} payload
+ */
+export const verifyTripInvoice = payload => post('/verify-invoice', payload);
 
 /**
  * Force-end a trip (by Gate Man or Admin)
@@ -115,7 +123,8 @@ export const forceEndTrip = payload => post('/force-end-trip', payload);
 /* ── Transport Manager (TRANSPORT_MANAGER / ADMIN / SUPERADMIN) */
 
 /**
- * @param {{ tripId: string, delayReason: string }} payload
+ * Dispatch also sends `expectedBy` (ISO date-time: by when loading will be done).
+ * @param {{ tripId: string, delayReason: string, expectedBy?: string }} payload
  */
 export const acknowledgeTripDelay = payload =>
   post('/acknowledge-delay', payload);
@@ -143,9 +152,18 @@ export const assignTripToDispatch = payload =>
 export const startTripLoading = payload => post('/start-loading', payload);
 
 /**
- * Dispatch edits TM details. Customer & delivery location are locked (backend rejects them).
+ * Dispatch: undo a Start Loading tapped by mistake (back to Waiting).
+ * @param {{ tripId: string, reason: string }} payload
+ */
+export const revertTripLoadingStart = payload =>
+  post('/revert-start-loading', payload);
+
+/**
+ * Dispatch picks / changes the customer (outward). Private vehicle: changing an
+ * already chosen customer needs a remark (min 5 chars).
  * @param {{
  *   tripId: string,
+ *   customerId?: string,
  *   materialDescription?: string,
  *   quantity?: number,
  *   unit?: string,
@@ -158,10 +176,8 @@ export const updateDispatchDetails = payload =>
 /**
  * @param {{
  *   tripId: string,
- *   actualMaterial: string,
- *   actualQuantity: number,
- *   unit: string,
- *   loadingPhoto: string,
+ *   loadingPhotos: string[],   // 1–5 photo URLs
+ *   loadingPhoto?: string,
  *   loadingRemark?: string
  * }} payload
  */
@@ -173,8 +189,7 @@ export const completeTripLoading = payload =>
 /**
  * @param {{
  *   tripId: string,
- *   billNumber: string,
- *   billPhoto: string,
+ *   billNumbers: string[],    // one or more invoice numbers
  *   billRemark?: string
  * }} payload
  */
@@ -251,10 +266,12 @@ export default {
   gateIn,
   gateEntry,
   gateOut,
+  verifyTripInvoice,
   forceEndTrip,
   acknowledgeTripDelay,
   assignTripToDispatch,
   startTripLoading,
+  revertTripLoadingStart,
   updateDispatchDetails,
   completeTripLoading,
   generateTripBill,

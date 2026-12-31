@@ -292,7 +292,7 @@ const GateDashboard = ({ navigation }) => {
       number: v.vehicleRegNo,
       exited: v.status === 'EXITED',
       at: v.exitAt || v.entryAt,
-      tag: ' • Private',
+      tag: ' • Visitor',
     })),
   ];
 

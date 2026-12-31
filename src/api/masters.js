@@ -46,6 +46,15 @@ const get = async (api, path, config = {}) => {
   }
 };
 
+const post = async (api, path, body) => {
+  try {
+    const response = await api.post(path, body);
+    return normalizeResponse(response);
+  } catch (error) {
+    return normalizeError(error);
+  }
+};
+
 /**
  * Companies (facilities) list.
  * @param {Record<string, string | number | undefined>} [params]
@@ -65,6 +74,20 @@ export const getCustomers = (params = {}) =>
   });
 
 /**
+ * Dispatch Manager: add a customer that is not in the list.
+ * @param {{ partyName: string, mobileNumber: string,
+ *   city?: string, shippingAddress?: string, contactPerson?: string }} payload
+ */
+export const addCustomerQuick = payload => post(customerApi, '/quick', payload);
+
+/**
+ * Gate: add a supplier that is not in the list (inward gate-in).
+ * @param {{ vendorName: string, mobileNumber: string, vendorType?: string,
+ *   contactPerson?: string, address?: string }} payload
+ */
+export const addVendorQuick = payload => post(vendorApi, '/quick', payload);
+
+/**
  * Vendors/Suppliers list (for Inward trips).
  * @param {Record<string, string | number | undefined>} [params]
  */
@@ -76,7 +99,9 @@ export const getVendors = (params = {}) =>
 /**
  * Active Dispatch Managers list (Transport Manager assign flow).
  */
-export const getDispatchManagers = () => get(userApi, '/dispatch-managers');
+// companyId → that company's managers first (sameCompany: true), then those with no facility set
+export const getDispatchManagers = (companyId) =>
+  get(userApi, '/dispatch-managers', companyId ? { params: { companyId } } : undefined);
 
 /**
  * Units list from Unit master (/units/active). No hardcoded defaults.

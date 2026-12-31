@@ -99,6 +99,17 @@ const MENU_ITEMS = [
   //   bgColor: '#FFFBEB',
   // },
   {
+    id: 10,
+    icon: 'account-group-outline',
+    label: 'Customer & Supplier',
+    description: 'Add a customer or supplier',
+    routeName: 'PartyMaster',
+    menuKey: 'Transport',
+    roles: ['GATE', 'SUPERADMIN', 'ADMIN'],
+    color: '#1E9E3A',
+    bgColor: '#EAF7EE',
+  },
+  {
     id: 7,
     icon: 'information-outline',
     label: 'About',
@@ -125,6 +136,7 @@ const DIRECT_ROUTES = new Set([
   // 'Notifications',
   // 'Maintenance',
   'Settings',
+  'PartyMaster',
   'About',
   'Terms',
 ]);
@@ -136,7 +148,9 @@ const MoreScreen = ({ navigation }) => {
   );
   const roleMenus = ROLE_MENUS[role] || [];
   const visibleItems = MENU_ITEMS.filter(
-    item => !item.menuKey || roleMenus.includes(item.menuKey),
+    item =>
+      (!item.menuKey || roleMenus.includes(item.menuKey)) &&
+      (!item.roles || item.roles.includes(role)),
   );
   const canSee = menuKey => roleMenus.includes(menuKey);
 

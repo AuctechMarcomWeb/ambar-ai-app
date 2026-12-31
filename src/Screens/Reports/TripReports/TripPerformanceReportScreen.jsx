@@ -25,6 +25,12 @@ const TABS = [
   { key: 'trips', label: 'Trips' },
 ];
 
+// Return journey (starts at unloading): on the way back or back at factory
+const returnPill = rt =>
+  rt.state === 'RETURNING'
+    ? { label: rt.startedReturn ? 'Returning' : 'Return not started', tone: 'gold' }
+    : { label: 'Returned', tone: 'green' };
+
 const pctTone = p => (p == null ? 'navy' : p >= 90 ? 'green' : p >= 70 ? 'gold' : 'red');
 
 const TripPerformanceReportScreen = ({ navigation }) => {
@@ -87,6 +93,24 @@ const TripPerformanceReportScreen = ({ navigation }) => {
             <KV label="Avg actual" value={fmtMins(sm.avgTravelMins)} danger={sm.avgTravelMins > sm.avgPlannedMins} />
             <KV label="Completed trips" value={String(sm.completedTrips ?? 0)} />
           </View>
+          <View style={rs.card}>
+            <View style={rs.cardHead}>
+              <View style={rs.flex}>
+                <Text style={rs.title}>Return to factory</Text>
+                <Text style={rs.sub}>From unloading until back at factory</Text>
+              </View>
+              {sm.returningNow ? (
+                <Pill label={`${sm.returningNow} returning`} tone="gold" />
+              ) : null}
+            </View>
+            <View style={rs.divider} />
+            <KV label="Returning now" value={String(sm.returningNow ?? 0)} />
+            <KV label="Returned trips" value={String(sm.returnedTrips ?? 0)} />
+            <KV
+              label="Avg return time"
+              value={sm.returnedTrips ? fmtMins(sm.avgReturnMins) : '-'}
+            />
+          </View>
         </>
       ) : tab === 'drivers' ? (
         !drivers.length ? (
@@ -131,6 +155,37 @@ const TripPerformanceReportScreen = ({ navigation }) => {
                 danger={!!t.travelDelayMins}
               />
               <KV label="Total trip" value={fmtMins(t.totalMins)} />
+              {t.return ? (
+                <>
+                  <View style={rs.divider} />
+                  <View style={rs.cardHead}>
+                    <Text style={[rs.title, rs.flex]}>Return</Text>
+                    <Pill
+                      label={returnPill(t.return).label}
+                      tone={returnPill(t.return).tone}
+                    />
+                  </View>
+                  <KV
+                    label={
+                      t.return.state === 'RETURNING'
+                        ? 'Since unloading'
+                        : 'Return time'
+                    }
+                    value={
+                      t.return.totalMins == null ? '-' : fmtMins(t.return.totalMins)
+                    }
+                  />
+                  {t.return.startDelayMins != null ? (
+                    <KV
+                      label="Start delay"
+                      value={fmtMins(t.return.startDelayMins)}
+                    />
+                  ) : null}
+                  {t.return.travelMins != null ? (
+                    <KV label="Return road" value={fmtMins(t.return.travelMins)} />
+                  ) : null}
+                </>
+              ) : null}
             </View>
           ))}
           {r.hasMore ? <LoadMore onPress={r.loadMore} loading={r.loadingMore} /> : null}

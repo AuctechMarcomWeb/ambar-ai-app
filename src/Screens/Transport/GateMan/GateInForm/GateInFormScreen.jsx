@@ -4,11 +4,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
-  Image,
   ActivityIndicator,
   Alert,
+  TouchableOpacity,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
@@ -29,10 +28,12 @@ import {
   MOVEMENT_OPTIONS,
   formatGateTime,
   movementLabel,
-  fmtDistance,
-  fmtTravelTime,
 } from '../../../../utils/gateTrip';
 import usePhotoUpload from '../../../../hooks/usePhotoUpload';
+import QuickAddCustomer, {
+  quickAddStyles,
+} from '../../../../components/QuickAdd/QuickAddCustomer';
+import QuickAddSupplier from '../../../../components/QuickAdd/QuickAddSupplier';
 import PhotoField, {
   photoBlocksSubmit,
   photoButtonLabel,
@@ -68,6 +69,11 @@ const GateInFormScreen = ({ navigation, route }) => {
   const [customerId, setCustomerId] = useState(p.customerId || '');
   const [vendorId, setVendorId] = useState(p.vendorId || '');
   const [movement, setMovement] = useState(p.movement || '');
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  const [addingSupplier, setAddingSupplier] = useState(false);
+  // Private vehicle (or a customer chosen at registration): the gate picks the
+  // customer for outward trips – it comes pre-selected. Others: Dispatch picks it.
+  const gatePicksCustomer = !isEdit && (!!p.isPrivate || !!p.customerId);
   // Optional gate photo – uploads as soon as it is picked
   const photo = usePhotoUpload();
   const [submitting, setSubmitting] = useState(false);
@@ -113,13 +119,9 @@ const GateInFormScreen = ({ navigation, route }) => {
         sublabel:
           [
             c.mobileNumber ? `Mobile ${c.mobileNumber}` : '',
-            c.distance ? `Distance ${fmtDistance(c.distance)}` : '',
-            c.travelTime ? `Time ${fmtTravelTime(c.travelTime)}` : '',
           ]
             .filter(Boolean)
             .join(' • ') || 'Customer',
-        distance: c.distance || '',
-        travelTime: c.travelTime || '',
       })),
     [customers],
   );
@@ -129,7 +131,7 @@ const GateInFormScreen = ({ navigation, route }) => {
       vendors.map(v => ({
         id: v.id,
         label: v.vendorName || v.vendorCode || 'Supplier',
-        sublabel: v.mobile ? `Mobile ${v.mobile}` : 'Supplier',
+        sublabel: v.mobileNumber ? `Mobile ${v.mobileNumber}` : 'Supplier',
       })),
     [vendors],
   );
@@ -146,15 +148,16 @@ const GateInFormScreen = ({ navigation, route }) => {
   );
 
   const companyName = companyOptions.find(c => c.id === companyId)?.label || '';
-  const customerName =
-    customerOptions.find(c => c.id === customerId)?.label || '';
-  // Customer master distance – saved on the trip by the server at gate-in
+  const byName = (a, b) =>
+    String(a.partyName || a.vendorName || '').localeCompare(
+      String(b.partyName || b.vendorName || ''),
+    );
+  const showCustomer = gatePicksCustomer && movement === 'OUTLOADING';
+  // Selected customer (outward)
   const selCustomer =
     movement === 'OUTLOADING'
       ? customerOptions.find(c => c.id === customerId)
       : null;
-  const customerDistance = selCustomer?.distance || '';
-  const customerTravelTime = selCustomer?.travelTime || '';
 
   const waitMins = p.arrivedAt
     ? minsSince(new Date(p.arrivedAt).getTime())
@@ -186,12 +189,7 @@ const GateInFormScreen = ({ navigation, route }) => {
         'Please select a supplier for inward trips.',
       );
     }
-    if (movement === 'OUTLOADING' && !customerId) {
-      return Alert.alert(
-        'Customer Required',
-        'Please select a customer for outward trips.',
-      );
-    }
+    // Outward: the customer is chosen by the Dispatch Manager (not at the gate)
     if (photoBlocksSubmit(photo, false)) {
       return toast('Wait for the photo upload, or remove it');
     }
@@ -208,10 +206,11 @@ const GateInFormScreen = ({ navigation, route }) => {
         ...(gateInPhoto ? { gateInPhoto } : {}),
       };
 
-      // Add party ID based on movement type
+      // Inward: supplier. Outward: customer only for a Private vehicle
+      // (pre-selected); otherwise the Dispatch Manager chooses it
       if (movement === 'INLOADING') {
         common.vendorId = vendorId;
-      } else {
+      } else if (showCustomer && customerId) {
         common.customerId = customerId;
       }
 
@@ -223,7 +222,12 @@ const GateInFormScreen = ({ navigation, route }) => {
           vendorId: p.vendorId,
           movementCategory: p.movement,
         };
-        const current = { companyId, customerId, vendorId, movementCategory: movement };
+        const current = {
+          companyId,
+          customerId: movement === 'INLOADING' ? customerId : p.customerId,
+          vendorId,
+          movementCategory: movement,
+        };
         const changes = Object.fromEntries(
           Object.entries(current).filter(([k, v]) => v !== original[k]),
         );
@@ -262,8 +266,11 @@ const GateInFormScreen = ({ navigation, route }) => {
         driver: driverName || '-',
         tripNumber: result.data?.tripNumber || p.tripNumber || '',
         company: companyName || '-',
-        customer: movement === 'INLOADING' ? (vendorOptions.find(v => v.id === vendorId)?.label || '-') : customerName || '-',
-        location: movement === 'INLOADING' ? (vendorOptions.find(v => v.id === vendorId)?.label || '-') : customerName,
+        customer:
+          movement === 'INLOADING'
+            ? vendorOptions.find(v => v.id === vendorId)?.label || '-'
+            : (showCustomer && selCustomer?.label) || 'Dispatch Manager will select',
+        location: movement === 'INLOADING' ? (vendorOptions.find(v => v.id === vendorId)?.label || '-') : '-',
         movementCategory: movement,
         movementLabel: movementLabel(movement),
       };
@@ -296,20 +303,6 @@ const GateInFormScreen = ({ navigation, route }) => {
     ['account', 'Driver', driverName || '-'],
     ['identifier', 'Trip No', p.tripNumber || 'New trip on confirm'],
     ['truck', 'Vehicle Type', p.type || '-'],
-    ...(movement === 'OUTLOADING' && customerId
-      ? [
-          [
-            'map-marker-distance',
-            'Distance',
-            customerDistance ? fmtDistance(customerDistance) : 'Not set in Customer master',
-          ],
-          [
-            'timer-outline',
-            'Travel Time',
-            customerTravelTime ? fmtTravelTime(customerTravelTime) : 'Not set in Customer master',
-          ],
-        ]
-      : []),
     ...(p.arrivedAt
       ? [
           [
@@ -335,7 +328,9 @@ const GateInFormScreen = ({ navigation, route }) => {
               : photoButtonLabel(
                   photo,
                   false,
-                  isEdit ? 'Save changes · सेव करें' : 'Confirm Entry',
+                  isEdit
+                    ? 'Save changes · सेव करें'
+                    : 'Confirm Entry',
                 )
           }
           icon="check-circle-outline"
@@ -418,24 +413,74 @@ const GateInFormScreen = ({ navigation, route }) => {
           options={MOVEMENT_SELECT}
           onSelect={o => setMovement(o.id)}
         />
-        <SelectField
-          label={movement === 'INLOADING' ? 'Supplier' : 'Customer'}
-          required
-          icon={movement === 'INLOADING' ? 'truck-delivery-outline' : 'account-tie-outline'}
-          value={movement === 'INLOADING' ? vendorId : customerId}
-          placeholder={movement === 'INLOADING' ? 'Select Supplier' : 'Select Customer'}
-          options={movement === 'INLOADING' ? vendorOptions : customerOptions}
-          emptyText={movement === 'INLOADING' ? 'No suppliers available' : 'No customers available'}
-          onSelect={(o) => {
-            if (movement === 'INLOADING') {
-              setVendorId(o.id);
-              setCustomerId('');
-            } else {
-              setCustomerId(o.id);
-              setVendorId('');
-            }
-          }}
-        />
+        {/* Inward: supplier. Outward: customer is hidden here – Dispatch Manager selects it */}
+        {movement === 'INLOADING' ? (
+          <SelectField
+            label="Supplier"
+            required
+            icon="truck-delivery-outline"
+            value={vendorId}
+            placeholder="Select Supplier"
+            options={vendorOptions}
+            emptyText="No suppliers available"
+            onSelect={o => setVendorId(o.id)}
+          />
+        ) : null}
+        {movement === 'INLOADING' && !isEdit ? (
+          !addingSupplier ? (
+            <TouchableOpacity
+              style={quickAddStyles.link}
+              activeOpacity={0.8}
+              onPress={() => setAddingSupplier(true)}
+            >
+              <MaterialCommunityIcons name="plus-circle-outline" size={18} color={colors.primary} />
+              <Text style={quickAddStyles.linkText}>Supplier not in the list? Add supplier</Text>
+            </TouchableOpacity>
+          ) : (
+            <QuickAddSupplier
+              onAdded={v => {
+                setVendors(list => [...list, v].sort(byName));
+                setVendorId(v.id);
+                setAddingSupplier(false);
+              }}
+              onCancel={() => setAddingSupplier(false)}
+            />
+          )
+        ) : null}
+
+        {/* Private vehicle, outward: customer (pre-selected from registration / last trip) */}
+        {showCustomer ? (
+          <>
+            <SelectField
+              label="Customer"
+              icon="account-tie-outline"
+              value={customerId}
+              placeholder="Select Customer (or Dispatch will)"
+              options={customerOptions}
+              emptyText='No customer found. Use "Add customer".'
+              onSelect={o => setCustomerId(o.id)}
+            />
+            {!addingCustomer ? (
+              <TouchableOpacity
+                style={quickAddStyles.link}
+                activeOpacity={0.8}
+                onPress={() => setAddingCustomer(true)}
+              >
+                <MaterialCommunityIcons name="plus-circle-outline" size={18} color={colors.primary} />
+                <Text style={quickAddStyles.linkText}>Customer not in the list? Add customer</Text>
+              </TouchableOpacity>
+            ) : (
+              <QuickAddCustomer
+                onAdded={c => {
+                  setCustomers(list => [...list, c].sort(byName));
+                  setCustomerId(c.id);
+                  setAddingCustomer(false);
+                }}
+                onCancel={() => setAddingCustomer(false)}
+              />
+            )}
+          </>
+        ) : null}
 
         <PhotoField
           photo={photo}

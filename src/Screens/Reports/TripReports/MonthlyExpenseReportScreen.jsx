@@ -62,6 +62,12 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
           { label: 'Days', value: String(days.length), tone: 'gold' },
         ]}
       />
+      <StatRow
+        items={[
+          { label: 'Onward trip', value: rupee(totals.onwardAmount), tone: 'blue' },
+          { label: `Return trip (${totals.returnCount ?? 0})`, value: rupee(totals.returnAmount), tone: 'gold' },
+        ]}
+      />
 
       {error ? <Text style={rs.error}>{error}</Text> : null}
 
@@ -75,6 +81,9 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
             {byType.map(({ t, amt }) => (
               <KV key={t} label={t} value={amt ? rupee(amt) : '–'} />
             ))}
+            <View style={rs.divider} />
+            <KV label="Onward trip" value={rupee(totals.onwardAmount)} />
+            <KV label="Return trip" value={rupee(totals.returnAmount)} />
             <View style={rs.divider} />
             <View style={st.totalRow}>
               <Text style={st.totalLabel}>Total</Text>
@@ -98,6 +107,13 @@ const MonthlyExpenseReportScreen = ({ navigation }) => {
                 {used.map(t => (
                   <KV key={t} label={t} value={rupee(r.amounts[t])} />
                 ))}
+                {r.returnAmount > 0 ? (
+                  <>
+                    <View style={rs.divider} />
+                    <KV label="Onward trip" value={rupee(r.onwardAmount)} />
+                    <KV label={`Return trip (${r.returnCount})`} value={rupee(r.returnAmount)} />
+                  </>
+                ) : null}
               </View>
             );
           })}

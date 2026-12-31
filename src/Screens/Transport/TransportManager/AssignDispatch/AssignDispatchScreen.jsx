@@ -20,27 +20,9 @@ import {
   getTripById,
 } from '../../../../api/trips';
 import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
-import {
-  fmtDistance,
-  tripDistance,
-  fmtTravelTime,
-  tripTravelTime,
-} from '../../../../utils/gateTrip';
 import { correctionState } from '../../../../utils/tripCorrection';
-import {
-  getDispatchManagers,
-  getCustomers,
-  getVendors,
-  getCompanies,
-  getUnits,
-} from '../../../../api/masters';
+import { getDispatchManagers, getCompanies } from '../../../../api/masters';
 import { FLOWS, fmtTime, toast } from '../../../../utils/workflow';
-
-const customerAddress = c =>
-  c?.shippingAddress ||
-  c?.billingAddress ||
-  [c?.city, c?.state].filter(Boolean).join(', ') ||
-  '';
 
 const AssignDispatchScreen = ({ navigation, route }) => {
   const row = route?.params?.row || {};
@@ -84,8 +66,6 @@ const AssignDispatchScreen = ({ navigation, route }) => {
 
   const [managers, setManagers] = useState([]);
   const [companies, setCompanies] = useState([]);
-  const [customers, setCustomers] = useState([]);
-  const [units, setUnits] = useState([]); // Unit master se – no default
   const [mastersLoading, setMastersLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -104,99 +84,44 @@ const AssignDispatchScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     (async () => {
-      // For INLOADING, fetch vendors; for OUTLOADING, fetch customers
-      const fetchRes = isInward ? getVendors() : getCustomers();
-      
-      const [managerRes, partyRes, companyRes, unitRes] = await Promise.all([
-        getDispatchManagers(),
-        fetchRes,
-        getCompanies(),
-        getUnits(),
-      ]);
-      const mgrs =
-        managerRes.success && Array.isArray(managerRes.data)
-          ? managerRes.data
-          : [];
-      const parties =
-        partyRes.success && Array.isArray(partyRes.data)
-          ? partyRes.data
-          : [];
+      const companyRes = await getCompanies();
       const comps =
         companyRes.success && Array.isArray(companyRes.data)
           ? companyRes.data
           : [];
-      setManagers(mgrs);
-      setCustomers(parties);
       setCompanies(comps);
-      if (unitRes.success && Array.isArray(unitRes.data)) {
-        setUnits(unitRes.data);
-      }
-      
-      // Get company ID from trip
-      const tripCompanyId = row.trip?.companyId || row.companyId || (comps[0]?.id || '');
-      
-      // Defaults: first dispatch manager + trip party's address
-      let defaultLocation = '';
-      if (isInward) {
-        // For inward, get supplier's address with company name
-        const tripVendor = parties.find(v => v.id === row.vendorId);
-        const vendorAddress = tripVendor?.address || '';
-        const companyName = row.company || '';
-        // Format: "Company Name - Supplier Address" or just company if no address
-        defaultLocation = companyName && vendorAddress 
-          ? `${companyName} - ${vendorAddress}` 
-          : (companyName || vendorAddress);
-      } else {
-        // For outward, get customer's shipping address
-        const tripCustomer = parties.find(c => c.id === row.customerId);
-        defaultLocation = customerAddress(tripCustomer);
-      }
-      
       setForm(p => ({
         ...p,
-        companyId: p.companyId || tripCompanyId,
-        managerId: p.managerId || mgrs[0]?.id || '',
-        location: p.location || defaultLocation,
+        companyId: p.companyId || row.trip?.companyId || row.companyId || comps[0]?.id || '',
       }));
       setMastersLoading(false);
     })();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.customerId, row.vendorId, row.company, row.companyId, isInward]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const customerOptions = useMemo(() => {
-    const list = customers.map(c => {
-      if (isInward) {
-        // For inward, it's vendors
-        return {
-          id: c.id,
-          label: c.vendorName,
-          sublabel: c.vendorCode || c.mobileNumber || '',
-          address: c.address || '',
-        };
-      } else {
-        // For outward, it's customers
-        return {
-          id: c.id,
-          label: c.partyName,
-          sublabel: c.partyCode || c.mobileNumber || '',
-          address: customerAddress(c),
-        };
-      }
-    });
-    
-    // Keep the trip's existing party as an option even if not in the list
-    const partyId = isInward ? row.vendorId : row.customerId;
-    const partyName = isInward ? row.vendor : row.customer;
-    
-    if (partyId && !list.some(o => o.id === partyId)) {
-      list.unshift({
-        id: partyId,
-        label: partyName,
-        sublabel: isInward ? 'Current supplier' : 'Current customer',
-      });
-    }
-    return list;
-  }, [customers, row.customerId, row.customer, row.vendorId, row.vendor, isInward]);
+  // Dispatch Managers of the selected company (company-wise assignment)
+  const [managersLoading, setManagersLoading] = useState(false);
+  useEffect(() => {
+    if (!form.companyId) return;
+    let alive = true;
+    (async () => {
+      setManagersLoading(true);
+      const res = await getDispatchManagers(form.companyId);
+      if (!alive) return;
+      const mgrs = res.success && Array.isArray(res.data) ? res.data : [];
+      setManagers(mgrs);
+      setForm(p => ({
+        ...p,
+        managerId: mgrs.some(m => m.id === p.managerId)
+          ? p.managerId
+          : (mgrs.find(m => m.sameCompany) || mgrs[0])?.id || '',
+      }));
+      setManagersLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [form.companyId]);
 
   const companyOptions = useMemo(
     () =>
@@ -209,23 +134,19 @@ const AssignDispatchScreen = ({ navigation, route }) => {
   );
 
   const managerOptions = useMemo(
-    () => {
-      // Filter managers for the selected company
-      let filtered = managers;
-      
-      // If a company is selected, we can filter here if needed
-      // For now, show all managers but could add companyId filtering
-      return filtered.map(m => ({
+    () =>
+      managers.map(m => ({
         id: m.id,
         label: m.name,
-        sublabel: m.userId || '',
-      }));
-    },
+        sublabel: [
+          m.userId,
+          m.facilityName,
+          m.sameCompany === false ? 'No facility set' : null,
+        ]
+          .filter(Boolean)
+          .join(' • '),
+      })),
     [managers],
-  );
-  const unitOptions = useMemo(
-    () => units.map(u => ({ id: u, label: u })),
-    [units],
   );
   const managerName = managers.find(m => m.id === form.managerId)?.name || '';
 
@@ -235,31 +156,17 @@ const AssignDispatchScreen = ({ navigation, route }) => {
 
   const save = async () => {
     if (submitting) return;
-    if (!form.location.trim()) {
-      return toast(isInward ? 'Enter unloading location' : 'Enter delivery location');
-    }
-    if (!form.material.trim()) return toast('Enter material name');
-    if (!form.qty.trim() || Number(form.qty) <= 0) {
-      return toast('Enter valid quantity');
-    }
-    const manager =
-      managers.find(m => m.id === form.managerId) || managers[0] || null;
+    const manager = managers.find(m => m.id === form.managerId) || null;
     if (!manager) {
       return Alert.alert(
         'Dispatch Manager Missing',
-        'No active dispatch manager found. Please contact admin.',
+        'Select a dispatch manager. If the list is empty, ask admin to add one for this company.',
       );
     }
-    if (!form.unit) return toast('Select a unit');
 
     if (isEdit) {
       const current = {
-        customerId: form.customerId,
-        deliveryLocation: form.location.trim(),
         dispatchManagerId: manager.id,
-        materialDescription: form.material.trim(),
-        quantity: Number(form.qty),
-        unit: form.unit,
         assignRemark: form.remarks.trim(),
       };
       const changes = Object.fromEntries(
@@ -284,14 +191,11 @@ const AssignDispatchScreen = ({ navigation, route }) => {
     }
 
     setSubmitting(true);
+    // Customer and material are no longer given here: Dispatch Manager chooses the
+    // customer and uploads loading photos.
     const result = await assignTripToDispatch({
       tripId: row.id,
-      ...(form.customerId ? { customerId: form.customerId } : {}),
-      deliveryLocation: form.location.trim(),
       dispatchManagerId: manager.id,
-      materialDescription: form.material.trim(),
-      quantity: Number(form.qty),
-      unit: form.unit,
       ...(form.remarks.trim() ? { assignRemark: form.remarks.trim() } : {}),
     });
     setSubmitting(false);
@@ -369,50 +273,24 @@ const AssignDispatchScreen = ({ navigation, route }) => {
         </View>
       </View>
 
-      <SectionCard
-        title={isInward ? 'Party & Unloading' : 'Customer & Delivery'}
-        icon="map-marker-outline"
-      >
+      <SectionCard title="Assign to Dispatch Manager" icon="account-hard-hat-outline">
         {mastersLoading ? (
           <ActivityIndicator color={colors.primary} style={styles.loader} />
         ) : null}
-        
-        {/* Show Company + Party info */}
+
         <View style={styles.infoRow}>
           <View style={styles.infoPart}>
-            <Text style={styles.infoLabel}>Company</Text>
+            <Text style={styles.infoLabel}>Company (Gate)</Text>
             <Text style={styles.infoValue}>{companyDisplay}</Text>
           </View>
           <View style={styles.infoPart}>
             <Text style={styles.infoLabel}>{isInward ? 'Supplier' : 'Customer'}</Text>
-            <Text style={styles.infoValue}>{partyDisplay}</Text>
+            <Text style={styles.infoValue}>
+              {isInward ? partyDisplay : partyDisplay !== '-' ? partyDisplay : 'Dispatch Manager selects'}
+            </Text>
           </View>
         </View>
-        {!isInward ? (
-          <View style={styles.infoRow}>
-            <View style={styles.infoPart}>
-              <Text style={styles.infoLabel}>Distance</Text>
-              <Text style={styles.infoValue}>
-                {fmtDistance(
-                  customers.find(c => c.id === form.customerId)?.distance,
-                ) ||
-                  tripDistance(row.trip) ||
-                  '-'}
-              </Text>
-            </View>
-            <View style={styles.infoPart}>
-              <Text style={styles.infoLabel}>Travel Time</Text>
-              <Text style={styles.infoValue}>
-                {fmtTravelTime(
-                  customers.find(c => c.id === form.customerId)?.travelTime,
-                ) ||
-                  tripTravelTime(row.trip) ||
-                  '-'}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-        
+
         <SelectField
           label="Company"
           required
@@ -423,72 +301,20 @@ const AssignDispatchScreen = ({ navigation, route }) => {
           emptyText="No companies available"
           onSelect={o => set('companyId', o.id)}
         />
-        
-        <SelectField
-          label={isInward ? 'Supplier / Party' : 'Customer'}
-          icon="account-tie-outline"
-          value={isInward ? row.vendorId : form.customerId}
-          displayValue={form.customerName}
-          placeholder={isInward ? 'Select supplier / party' : 'Select customer'}
-          options={customerOptions}
-          onSelect={o => {
-            set('customerId', o.id);
-            set('customerName', o.label);
-            // Auto-fill address (user can edit it)
-            if (o.address) set('location', o.address);
-          }}
-        />
-        <Field
-          label={isInward ? 'Unloading location' : 'Delivery location'}
-          required
-          value={form.location}
-          onChangeText={v => set('location', v)}
-          placeholder={isInward ? 'Warehouse / factory yard' : 'Customer site / city'}
-          multiline
-        />
-        <SelectField
-          label={isInward ? 'Unloading Manager (Dispatch)' : 'Dispatch Manager'}
-          required
-          icon="account-hard-hat-outline"
-          value={form.managerId}
-          placeholder="Select dispatch manager"
-          options={managerOptions}
-          emptyText="No active dispatch manager found."
-          onSelect={o => set('managerId', o.id)}
-        />
-      </SectionCard>
-
-      <SectionCard title="Material" icon="package-variant" tone="gold">
-        <Field
-          label="Material description"
-          required
-          value={form.material}
-          onChangeText={v => set('material', v)}
-          placeholder="e.g. Printed cartons"
-        />
-        <View style={styles.qtyRow}>
-          <View style={styles.flex}>
-            <Field
-              label="Quantity"
-              required
-              value={form.qty}
-              onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))}
-              keyboardType="numeric"
-              placeholder="0"
-            />
-          </View>
-          <View style={styles.flex}>
-            <SelectField
-              label="Unit"
-              required
-              value={form.unit}
-              placeholder="Select unit"
-              options={unitOptions}
-              emptyText="No active unit. Add units in Unit Master."
-              onSelect={o => set('unit', o.id)}
-            />
-          </View>
-        </View>
+        {managersLoading ? (
+          <ActivityIndicator color={colors.primary} style={styles.loader} />
+        ) : (
+          <SelectField
+            label={isInward ? 'Unloading Manager (Dispatch)' : 'Dispatch Manager'}
+            required
+            icon="account-hard-hat-outline"
+            value={form.managerId}
+            placeholder="Select dispatch manager"
+            options={managerOptions}
+            emptyText="No active dispatch manager for this company."
+            onSelect={o => set('managerId', o.id)}
+          />
+        )}
         <Field
           label="Remarks"
           value={form.remarks}

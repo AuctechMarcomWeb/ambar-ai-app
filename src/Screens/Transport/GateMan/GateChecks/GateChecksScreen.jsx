@@ -53,7 +53,7 @@ const GateChecksScreen = ({ navigation }) => {
       id: trip.id,
       title: `${tripVehicleNumber(trip)} ${isExit ? 'exit pending' : 'waiting at gate'}`,
       subtitle: isExit
-        ? `${tripCustomerName(trip)} • Bill ${trip.billNumber || '-'}`
+        ? `${tripCustomerName(trip)} • Invoice ready`
         : `Driver: ${tripDriverName(trip)}`,
       meta: `${isExit ? 'Billed' : 'Arrived'} ${fmtDur(minsSinceTrip(since))} ago`,
       badge: isExit ? 'Gate Out' : 'Gate In',

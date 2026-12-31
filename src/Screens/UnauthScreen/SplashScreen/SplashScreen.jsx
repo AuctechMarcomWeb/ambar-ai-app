@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Animated,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import LinearGradient from '../../../components/common/LinearGradient';
 import Svg, { Path, Rect, Polygon, G } from 'react-native-svg';
@@ -15,6 +16,10 @@ import {
 
 import Colors from '../../../themes/colors';
 import { FontFamily, FontSize } from '../../../themes/typography';
+
+// Same logo as the login screen / app icon
+const LOGO = require('../../../assets/LoginScreenLogo.png');
+const BADGE = wp('36%');
 
 const SplashScreen = ({ navigation }) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -78,26 +83,9 @@ const SplashScreen = ({ navigation }) => {
           },
         ]}
       >
-        {/* Amber "A" Mark (Matches Header Branding) */}
-        <Svg width={wp('22%')} height={wp('18%')} viewBox="0 0 120 96">
-          {/* White A Structure */}
-          <Path
-            d="M58 8 L20 84 L38 84 L62 34 L76 62 L92 54 L66 8 Z"
-            fill={white}
-          />
-          {/* Green Sweeping Ribbon */}
-          <Path
-            d="M16 86 C36 62, 68 48, 102 52 L96 66 C68 62, 42 72, 24 88 Z"
-            fill={brandGreen}
-          />
-          {/* Gold Accent Tip */}
-          <Polygon points="76,68 98,64 104,78 82,78" fill={goldAccent} />
-        </Svg>
-
-        {/* Brand Title: Amber AI */}
-        <View style={styles.brandRow}>
-          <Text style={styles.brandAmber}>Amber </Text>
-          <Text style={styles.brandAI}>AI</Text>
+        {/* Brand logo (image, no name text) */}
+        <View style={styles.logoBadge}>
+          <Image source={LOGO} style={styles.logo} resizeMode="contain" />
         </View>
 
         {/* Tagline */}
@@ -216,24 +204,19 @@ const styles = StyleSheet.create({
     paddingTop: hp('7%'),
     paddingHorizontal: wp('6%'),
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginTop: hp('1%'),
+  logoBadge: {
+    width: BADGE,
+    height: BADGE,
+    borderRadius: BADGE * 0.27,
+    backgroundColor: Colors?.white || '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginBottom: hp('1.2%'),
   },
-  brandAmber: {
-    fontSize: wp('9.5%'),
-    fontFamily: FontFamily?.bold || undefined,
-    fontWeight: '700',
-    color: Colors?.textInverse || Colors?.white || '#FFFFFF',
-    letterSpacing: -0.5,
-  },
-  brandAI: {
-    fontSize: wp('9.5%'),
-    fontFamily: FontFamily?.bold || undefined,
-    fontWeight: '700',
-    color: Colors?.primary || Colors?.success || '#1E9E3A',
-    letterSpacing: -0.5,
+  logo: {
+    width: BADGE * 1.18,
+    height: BADGE * 1.18,
   },
   tagline: {
     fontSize: FontSize?.sm || wp('3.6%'),

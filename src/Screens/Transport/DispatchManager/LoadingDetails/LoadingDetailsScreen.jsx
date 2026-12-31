@@ -1,10 +1,13 @@
 // Dispatch Manager – Loading details (full screen, opened from Material Loading).
-// TRIP_ASSIGNED: edit TM details · start loading · complete with actual material/qty/photo.
-// Completed trips: read-only summary.
-// Only Dispatch can start / complete / edit. Transport Manager (and others)
-// see the same screen read-only.
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image } from 'react-native';
+// TRIP_ASSIGNED: choose / change the customer (outward) · start loading ·
+//   complete with loading photo (+ remark). Material section is removed: the
+//   photo is the proof of what was loaded.
+//   Customer rule: Own / Rental vehicle → change freely. Private vehicle → an
+//   already chosen customer changes only with a remark (why).
+// Completed trips: read-only summary (photo / remark can be corrected until the bill).
+// Only Dispatch can act. Transport Manager (and others) see the same screen read-only.
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSelector } from 'react-redux';
 
@@ -17,37 +20,46 @@ import {
   fmtTime,
   toast,
 } from '../../../../utils/workflow';
-import { FormScreen } from '../../../../components/FormScreen';
+import { FormScreen, SelectField } from '../../../../components/FormScreen';
 import {
   SectionCard,
   SlaBar,
   Field,
-  ChipSelect,
   PrimaryButton,
   GhostButton,
   InfoNote,
+  Sheet,
 } from '../../../../components/Workflow/WorkflowUI';
+import LoadingDelayAckSheet from '../../../../components/Workflow/LoadingDelayAckSheet';
 import {
+  revertTripLoadingStart,
   startTripLoading,
   completeTripLoading,
   updateDispatchDetails,
   editTripStep,
 } from '../../../../api/trips';
 import TripCorrectionCard from '../../../../components/TripCorrection/TripCorrectionCard';
-import { getUnits } from '../../../../api/masters';
+import { getCustomers } from '../../../../api/masters';
+import QuickAddCustomer from '../../../../components/QuickAdd/QuickAddCustomer';
+import PhotoFileList from '../../../../components/PhotoField/PhotoFileList';
 import { getTripStatusLabel } from '../../../../utils/trip';
 import { hasRole, ROLE } from '../../../../config/roles';
-import usePhotoUpload from '../../../../hooks/usePhotoUpload';
-import PhotoField, {
-  photoBlocksSubmit,
-  photoButtonLabel,
-} from '../../../../components/PhotoField/PhotoField';
+import useMultiPhotoUpload from '../../../../hooks/useMultiPhotoUpload';
+import MultiPhotoField, {
+  multiPhotoBlocksSubmit,
+  multiPhotoButtonLabel,
+} from '../../../../components/PhotoField/MultiPhotoField';
+
+const MAX_PHOTOS = 5;
 
 const DONE_STATUSES = [
   'LOADING_COMPLETE',
   'BILL_GENERATED',
   'GATE_OUT_COMPLETE',
 ];
+
+const customerAddress = c =>
+  c?.shippingAddress || c?.billingAddress || [c?.city, c?.state].filter(Boolean).join(', ') || '';
 
 const LoadingDetailsScreen = ({ navigation, route }) => {
   const now = useNow();
@@ -57,112 +69,133 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
   );
   // Local copy: updated after start / edit so the screen moves to the next step
   const [sel, setSel] = useState(route?.params?.row || {});
-  const [units, setUnits] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [remarks, setRemarks] = useState('');
 
-  const [form, setForm] = useState({
-    material: sel.loadedMaterial || sel.material || '',
-    qty: String(sel.loadedQty || sel.qty || ''),
-    unit: sel.unit || '',
-    remarks: '',
-  });
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
-
-  const [editing, setEditing] = useState(false);
-  // Optional photos – upload as soon as picked; buttons wait for them
-  const loadPhoto = usePhotoUpload();
-  const fixPhoto = usePhotoUpload();
+  // 1–5 loading photos are required to complete (each uploads as soon as it is picked)
+  const loadPhoto = useMultiPhotoUpload(MAX_PHOTOS);
+  const fixPhoto = useMultiPhotoUpload(MAX_PHOTOS);
   // Correct a completed loading (until Accounts makes the bill)
   const [fixing, setFixing] = useState(false);
-  const [fix, setFix] = useState({
-    material: '',
-    qty: '',
-    unit: '',
-    remark: '',
-  });
-  const setF = (k, v) => setFix(p => ({ ...p, [k]: v }));
-  const [edit, setEdit] = useState({
-    material: '',
-    qty: '',
-    unit: '',
-    remarks: '',
-  });
-  const setE = (k, v) => setEdit(p => ({ ...p, [k]: v }));
+  const [fixRemark, setFixRemark] = useState('');
 
-  useEffect(() => {
-    getUnits().then(res => {
-      if (res.success && Array.isArray(res.data)) setUnits(res.data);
-    });
-  }, []);
+  // Customer (outward)
+  const [customers, setCustomers] = useState([]);
+  const [editingCustomer, setEditingCustomer] = useState(false);
+  const [cust, setCust] = useState({ id: '', remark: '' });
+  // Private vehicle: popup asks the reason before the customer can be changed
+  const [privateAsk, setPrivateAsk] = useState(false);
+  const [privateRemark, setPrivateRemark] = useState('');
+  // Customer not in the list → add it here
+  const [addingCust, setAddingCust] = useState(false);
 
   const isAssigned = sel.status === 'TRIP_ASSIGNED';
   const isDone = DONE_STATUSES.includes(sel.status);
   const started = isAssigned && !!sel.loadingStartedAt;
+  // Late (Loading SLA passed): first acknowledge why, then Start Loading opens
+  const late = isAssigned && minsSince(sel.ts, now) > SLA.loading;
+  const needAck = late && !started && !sel.ack;
+  const [ackOpen, setAckOpen] = useState(false);
+  // Start Loading tapped by mistake → revert (reason required)
+  const [revertOpen, setRevertOpen] = useState(false);
+  const [revertReason, setRevertReason] = useState('');
   // Inward = the vehicle brings material IN: the factory step is unloading
   const isInward = sel.movementCategory === 'INLOADING';
+  const customerId = sel.trip?.customerId || '';
+  const ownership = String(sel.trip?.vehicle?.ownershipType || '');
+  const isPrivate = ownership.toLowerCase() === 'private';
+  const needCustomer = !isInward && !customerId;
+  const canEditCustomer = canAct && isAssigned && !isInward;
 
-  const unitOptions =
-    sel.unit && !units.includes(sel.unit) ? [sel.unit, ...units] : units;
-  const shortBy = form.qty && sel.qty && Number(form.qty) < Number(sel.qty);
-  // Complete only when the backend-required fields are actually filled
-  const completeReady =
-    !!form.material.trim() && parseFloat(form.qty) > 0 && !!form.unit;
-  const changed =
-    form.material.trim() !== (sel.material || '') ||
-    String(form.qty) !== String(sel.qty) ||
-    form.unit !== sel.unit;
+  useEffect(() => {
+    if (isInward) return;
+    getCustomers().then(res => {
+      if (res.success && Array.isArray(res.data)) setCustomers(res.data);
+    });
+  }, [isInward]);
+
+  const customerOptions = useMemo(
+    () =>
+      customers.map(c => ({
+        id: c.id,
+        label: c.partyName || c.partyCode || 'Customer',
+        sublabel: [c.partyCode, c.city].filter(Boolean).join(' • '),
+      })),
+    [customers],
+  );
+  const pickedCustomer = customers.find(c => c.id === cust.id);
+  // Private vehicle: changing an already chosen customer needs a remark
+  const remarkNeeded = isPrivate && !!customerId && cust.id && cust.id !== customerId;
+
+  const completeReady = (isInward || !!customerId) && loadPhoto.ready;
+  const doneLoadingPhotos = sel.loadingPhotos?.length
+    ? sel.loadingPhotos
+    : sel.loadingPhoto
+    ? [sel.loadingPhoto]
+    : [];
 
   const goBack = useCallback(() => {
     if (submitting) return;
-    if (editing) return setEditing(false);
+    if (editingCustomer) return setEditingCustomer(false);
     navigation.goBack();
-  }, [navigation, submitting, editing]);
+  }, [navigation, submitting, editingCustomer]);
 
-  // Dispatch edits details given by TM (e.g. 500 KG → 300 KG). Customer & location are locked.
-  const startEdit = () => {
-    setEdit({
-      material: sel.material || '',
-      qty: String(sel.qty ?? ''),
-      unit: sel.unit || '',
-      remarks: '',
-    });
-    setEditing(true);
+  const openCustomerEdit = (remark = '') => {
+    setCust({ id: customerId, remark });
+    setAddingCust(false);
+    setEditingCustomer(true);
   };
 
-  const saveEdit = async () => {
-    if (submitting) return;
-    const qty = parseFloat(edit.qty);
-    if (!edit.material.trim()) return toast('Material cannot be empty');
-    if (!(qty > 0)) return toast('Enter a valid quantity');
-    if (!edit.unit) return toast('Select unit');
-
-    const payload = { tripId: sel.id };
-    if (edit.material.trim() !== (sel.material || '')) {
-      payload.materialDescription = edit.material.trim();
+  // Private vehicle with a customer already chosen → reason first (popup)
+  const startCustomerEdit = () => {
+    if (isPrivate && customerId) {
+      setPrivateRemark('');
+      setPrivateAsk(true);
+      return;
     }
-    if (qty !== Number(sel.qty)) payload.quantity = qty;
-    if (edit.unit !== sel.unit) payload.unit = edit.unit;
-    if (Object.keys(payload).length === 1) {
-      setEditing(false);
+    openCustomerEdit();
+  };
+
+  const confirmPrivateChange = () => {
+    if (privateRemark.trim().length < 5) {
+      return toast('Write the reason (min 5 characters)');
+    }
+    setPrivateAsk(false);
+    openCustomerEdit(privateRemark.trim());
+  };
+
+
+  const saveCustomer = async () => {
+    if (submitting) return;
+    if (!cust.id) return toast('Select a customer');
+    if (cust.id === customerId) {
+      setEditingCustomer(false);
       return toast('No changes');
     }
-    if (edit.remarks.trim()) payload.remark = edit.remarks.trim();
-
+    if (remarkNeeded && cust.remark.trim().length < 5) {
+      return toast('Private vehicle: write why the customer is changed');
+    }
     setSubmitting(true);
     let res;
     try {
-      res = await updateDispatchDetails(payload);
+      res = await updateDispatchDetails({
+        tripId: sel.id,
+        customerId: cust.id,
+        ...(cust.remark.trim() ? { remark: cust.remark.trim() } : {}),
+      });
     } finally {
       setSubmitting(false);
     }
-    if (!res?.success) return toast(res?.message || 'Could not update details');
-
-    const material = edit.material.trim();
-    setSel(p => ({ ...p, material, qty, unit: edit.unit }));
-    // keep the "actual loaded" form in sync with the new values
-    setForm(p => ({ ...p, material, qty: String(qty), unit: edit.unit }));
-    setEditing(false);
-    toast('Details updated – Transport Manager notified');
+    if (!res?.success) return toast(res?.message || 'Could not save the customer');
+    const t = res.data || {};
+    setSel(p => ({
+      ...p,
+      trip: { ...(p.trip || {}), ...t, vehicle: t.vehicle || p.trip?.vehicle },
+      cu: t.customer?.partyName || pickedCustomer?.partyName || p.cu,
+      location: t.deliveryLocation || customerAddress(pickedCustomer) || p.location,
+    }));
+    setEditingCustomer(false);
+    toast(res.message || 'Customer saved');
   };
 
   const onStart = async () => {
@@ -172,9 +205,26 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
     try {
       const res = await startTripLoading({ tripId: sel.id });
       if (!res.success) return toast(res.message || 'Could not start loading');
-      toast(`Loading started – ${sel.no}`);
-      // Stay here: the complete-loading form shows next
+      toast(`${isInward ? 'Unloading' : 'Loading'} started – ${sel.no}`);
+      // Stay here: the complete form shows next
       setSel(p => ({ ...p, loadingStartedAt: Date.now() }));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onRevert = async () => {
+    if (submitting) return;
+    if (revertReason.trim().length < 5) return toast('Enter a reason (min 5 characters)');
+    setSubmitting(true);
+    try {
+      const res = await revertTripLoadingStart({ tripId: sel.id, reason: revertReason.trim() });
+      if (!res.success) return toast(res.message || 'Could not revert');
+      toast(res.message || 'Reverted – back to Waiting');
+      setRevertOpen(false);
+      setRevertReason('');
+      // Back to the Start step (a late trip keeps its acknowledgement)
+      setSel(p => ({ ...p, loadingStartedAt: 0 }));
     } finally {
       setSubmitting(false);
     }
@@ -183,30 +233,27 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
   const onComplete = async () => {
     if (submitting) return;
     if (!sel.id) return toast('Trip missing – go back and open it again');
-    const qty = parseFloat(form.qty);
-    if (!form.material.trim()) return toast('Enter actual loaded material');
-    if (!(qty > 0)) return toast('Enter actual loaded quantity');
-    if (!form.unit) return toast('Select unit');
-
-    if (photoBlocksSubmit(loadPhoto, false)) {
-      return toast('Wait for the photo upload, or remove it');
+    if (!isInward && !customerId) return toast('Select the customer first');
+    if (multiPhotoBlocksSubmit(loadPhoto, true)) {
+      return toast(
+        loadPhoto.uploading
+          ? 'Wait for the photo upload'
+          : loadPhoto.failed
+          ? 'A photo failed – retry or remove it'
+          : 'Add at least one loading photo',
+      );
     }
-    const photoUrl = loadPhoto.ready ? loadPhoto.url : null;
-
     setSubmitting(true);
     try {
       const res = await completeTripLoading({
         tripId: sel.id,
-        actualMaterial: form.material.trim(),
-        actualQuantity: qty,
-        unit: form.unit,
-        ...(photoUrl ? { loadingPhoto: photoUrl } : {}),
-        ...(form.remarks.trim() ? { loadingRemark: form.remarks.trim() } : {}),
+        loadingPhotos: loadPhoto.urls,
+        ...(remarks.trim() ? { loadingRemark: remarks.trim() } : {}),
       });
       if (!res.success)
         return toast(res.message || 'Could not complete loading');
 
-      toast('Loading complete – sent to Accounts');
+      toast(isInward ? 'Unloading complete – ready for gate exit' : 'Loading complete – sent to Accounts');
       navigation.popTo('MaterialLoading', { tab: 'done', at: Date.now() });
     } finally {
       setSubmitting(false);
@@ -214,44 +261,34 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
   };
 
   const startFix = () => {
-    setFix({
-      material: sel.loadedMaterial || '',
-      qty: String(sel.loadedQty ?? ''),
-      unit: sel.unit || '',
-      remark: sel.trip?.loadingRemark || '',
-    });
-    fixPhoto.clear();
+    setFixRemark(sel.trip?.loadingRemark || '');
+    // Edit starts with the photos already uploaded: remove / add / keep
+    fixPhoto.setExisting(doneLoadingPhotos);
     setFixing(true);
   };
 
   const saveFix = async () => {
     if (submitting) return;
-    const qty = parseFloat(fix.qty);
-    if (!fix.material.trim()) return toast('Enter loaded material');
-    if (!(qty > 0)) return toast('Enter a valid quantity');
-    if (!fix.unit) return toast('Select unit');
-
     const changes = {};
-    if (fix.material.trim() !== (sel.loadedMaterial || '')) {
-      changes.actualMaterial = fix.material.trim();
+    if (fixRemark.trim() !== (sel.trip?.loadingRemark || '')) {
+      changes.loadingRemark = fixRemark.trim();
     }
-    if (qty !== Number(sel.loadedQty)) changes.actualQuantity = qty;
-    if (fix.unit !== sel.unit) changes.unit = fix.unit;
-    if (fix.remark.trim() !== (sel.trip?.loadingRemark || '')) {
-      changes.loadingRemark = fix.remark.trim();
-    }
-
-    if (photoBlocksSubmit(fixPhoto, false)) {
+    if (multiPhotoBlocksSubmit(fixPhoto, false)) {
       return toast('Wait for the photo upload, or remove it');
     }
-    if (fixPhoto.ready) changes.loadingPhoto = fixPhoto.url;
+    // At least one photo must stay
+    if (!fixPhoto.count) return toast('Keep at least one loading photo');
+    // Photo list changed (removed / added / order) → save the new list
+    if (fixPhoto.urls.join('|') !== doneLoadingPhotos.join('|')) {
+      changes.loadingPhotos = fixPhoto.urls;
+    }
 
+    if (!Object.keys(changes).length) {
+      setFixing(false);
+      return toast('No changes · कोई बदलाव नहीं');
+    }
     setSubmitting(true);
     try {
-      if (!Object.keys(changes).length) {
-        setFixing(false);
-        return toast('No changes · कोई बदलाव नहीं');
-      }
       const res = await editTripStep({
         tripId: sel.id,
         step: 'LOADING',
@@ -260,10 +297,8 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
       if (!res.success) return toast(res.message || 'Could not update');
       setSel(p => ({
         ...p,
-        loadedMaterial: fix.material.trim(),
-        loadedQty: qty,
-        unit: fix.unit,
-        loadingPhoto: changes.loadingPhoto || p.loadingPhoto,
+        loadingPhoto: changes.loadingPhotos?.[0] || p.loadingPhoto,
+        loadingPhotos: changes.loadingPhotos || p.loadingPhotos,
         trip: res.data || p.trip,
       }));
       setFixing(false);
@@ -288,35 +323,45 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
           label={
             submitting
               ? 'Saving…'
-              : photoButtonLabel(fixPhoto, false, 'Save changes · सेव')
+              : multiPhotoButtonLabel(fixPhoto, true, 'Save changes · सेव')
           }
           icon="content-save-outline"
           onPress={saveFix}
-          disabled={submitting || photoBlocksSubmit(fixPhoto, false)}
+          disabled={submitting || multiPhotoBlocksSubmit(fixPhoto, true)}
           style={styles.flexBig}
         />
       </View>
     );
-  } else if (editing) {
+  } else if (editingCustomer) {
     footer = (
       <View style={styles.footerRow}>
         <GhostButton
           label="Cancel"
           icon="close"
-          onPress={() => setEditing(false)}
+          onPress={() => setEditingCustomer(false)}
           style={styles.cancelBtn}
         />
         <PrimaryButton
-          label={submitting ? 'Saving…' : 'Save changes'}
+          label={submitting ? 'Saving…' : 'Save customer'}
           icon="content-save-outline"
-          onPress={saveEdit}
-          disabled={submitting}
+          onPress={saveCustomer}
+          disabled={submitting || !cust.id}
           style={styles.flexBig}
         />
       </View>
     );
   } else if (!canAct) {
     footer = null; // view only (Transport Manager etc.)
+  } else if (needAck) {
+    footer = (
+      <PrimaryButton
+        tone="red"
+        label={`Acknowledge delay to start ${isInward ? 'unloading' : 'loading'}`}
+        icon="hand-okay"
+        onPress={() => setAckOpen(true)}
+        disabled={submitting || !sel.id}
+      />
+    );
   } else if (isAssigned && !started) {
     footer = (
       <PrimaryButton
@@ -338,21 +383,17 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
         label={
           submitting
             ? 'Submitting…'
-            : photoButtonLabel(
+            : !isInward && !customerId
+            ? 'Select customer first'
+            : multiPhotoButtonLabel(
                 loadPhoto,
-                false,
-                completeReady
-                  ? isInward
-                    ? 'Complete Unloading'
-                    : 'Complete & send to Accounts'
-                  : 'Fill material, qty & unit',
+                true,
+                isInward ? 'Complete Unloading' : 'Complete & send to Accounts',
               )
         }
         icon="check-circle-outline"
         onPress={onComplete}
-        disabled={
-          submitting || !completeReady || photoBlocksSubmit(loadPhoto, false)
-        }
+        disabled={submitting || !completeReady}
       />
     );
   }
@@ -376,89 +417,77 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
           <Text style={styles.heroNo}>{sel.no || '-'}</Text>
           <Text style={styles.heroMeta} numberOfLines={1}>
             {sel.tripNumber} · Driver {sel.driver} · {sel.co}
+            {ownership ? ` · ${ownership}` : ''}
           </Text>
         </View>
       </View>
 
-      {editing ? (
+      {editingCustomer ? (
         <SectionCard
-          title="Edit details (from Transport Manager)"
-          icon="pencil-outline"
+          title={customerId ? 'Change customer' : 'Select customer'}
+          icon="account-tie-outline"
         >
-          {/* Locked fields */}
-          {[
-            ['account-outline', 'Customer', sel.cu],
-            ['map-marker-outline', 'Location', sel.location],
-          ].map(([ic, l, val]) => (
-            <View key={l} style={styles.lockRow}>
-              <MaterialCommunityIcons
-                name={ic}
-                size={15}
-                color={colors.textMuted}
-              />
-              <Text style={styles.dLbl}>{l}</Text>
-              <Text style={[styles.dVal, styles.muted]} numberOfLines={1}>
-                {val || '-'}
-              </Text>
-              <MaterialCommunityIcons
-                name="lock-outline"
-                size={14}
-                color={colors.textMuted}
-              />
-            </View>
-          ))}
-          <Field
-            label="Material"
+          <SelectField
+            label="Customer"
             required
-            value={edit.material}
-            onChangeText={v => setE('material', v)}
+            icon="account-tie-outline"
+            value={cust.id}
+            placeholder="Select customer"
+            options={customerOptions}
+            emptyText='No customer found. Use "Add customer" below.'
+            onSelect={o => setCust(p => ({ ...p, id: o.id }))}
           />
-          <Field
-            label="Quantity"
-            required
-            value={edit.qty}
-            onChangeText={v => setE('qty', v.replace(/[^0-9.]/g, ''))}
-            keyboardType="numeric"
-          />
-          {sel.qty !== '' &&
-          edit.qty &&
-          Number(edit.qty) !== Number(sel.qty) ? (
+          {!addingCust ? (
+            <TouchableOpacity
+              style={styles.addBtn}
+              activeOpacity={0.8}
+              onPress={() => setAddingCust(true)}
+            >
+              <MaterialCommunityIcons name="plus-circle-outline" size={18} color={colors.primary} />
+              <Text style={styles.addText}>Customer not in the list? Add customer</Text>
+            </TouchableOpacity>
+          ) : (
+            <QuickAddCustomer
+              onAdded={c => {
+                setCustomers(list =>
+                  [...list, c].sort((a, b) => String(a.partyName).localeCompare(String(b.partyName))),
+                );
+                setCust(p => ({ ...p, id: c.id }));
+                setAddingCust(false);
+              }}
+              onCancel={() => setAddingCust(false)}
+            />
+          )}
+          {pickedCustomer ? (
             <Text style={styles.changeNote}>
-              {sel.qty} {sel.unit || ''} → {edit.qty} {edit.unit}
+              {customerAddress(pickedCustomer) || 'No address in Customer master'}
             </Text>
           ) : null}
-          <ChipSelect
-            label="Unit"
-            required
-            options={unitOptions}
-            value={edit.unit}
-            onChange={v => setE('unit', v)}
-          />
           <Field
-            label="Remarks / reason for change"
-            value={edit.remarks}
-            onChangeText={v => setE('remarks', v)}
-            placeholder="e.g. Only 300 KG ready"
+            label={remarkNeeded ? 'Reason for change (Private vehicle)' : 'Remark'}
+            required={remarkNeeded}
+            value={cust.remark}
+            onChangeText={v => setCust(p => ({ ...p, remark: v }))}
+            placeholder={remarkNeeded ? 'Why is the customer changed?' : 'Optional'}
             multiline
           />
+          {isPrivate && customerId ? (
+            <InfoNote icon="shield-alert-outline" tone="gold">
+              Private vehicle: the customer can be changed only with a reason.
+            </InfoNote>
+          ) : null}
         </SectionCard>
       ) : (
         <SectionCard
           title="Trip Details"
           icon="clipboard-text-outline"
           tone="blue"
-          actionLabel={isAssigned && canAct ? 'Edit' : undefined}
-          onAction={isAssigned && canAct ? startEdit : undefined}
+          actionLabel={canEditCustomer && customerId ? 'Change customer' : undefined}
+          onAction={canEditCustomer && customerId ? startCustomerEdit : undefined}
         >
           {[
-            ['account-outline', 'Customer', sel.cu],
+            ['account-outline', isInward ? 'Supplier' : 'Customer', isInward ? sel.cu : customerId ? sel.cu : 'Not selected'],
             ['map-marker-outline', 'Location', sel.location],
-            ['package-variant', 'Material', sel.material],
-            [
-              'weight',
-              'Required',
-              sel.qty !== '' ? `${sel.qty} ${sel.unit || ''}` : '-',
-            ],
             ['account-tie-outline', 'Dispatch Mgr', sel.as],
             ['note-text-outline', 'Remarks', sel.remarks],
           ].map(([ic, l, val]) => (
@@ -474,6 +503,16 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
               </Text>
             </View>
           ))}
+          {canEditCustomer && needCustomer ? (
+            <PrimaryButton
+              small
+              tone="purple"
+              label="Select customer"
+              icon="account-search-outline"
+              onPress={startCustomerEdit}
+              style={styles.selectBtn}
+            />
+          ) : null}
           {isAssigned ? (
             <View style={styles.sla}>
               <SlaBar elapsed={minsSince(sel.ts, now)} limit={SLA.loading} />
@@ -492,72 +531,42 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
         </InfoNote>
       ) : null}
 
-      {/* Step 2: complete (actual material / qty / unit can differ from TM's) */}
-      {canAct && !editing && started ? (
+      {/* Step 2: complete with photo (+ remark) */}
+      {canAct && !editingCustomer && started ? (
         <SectionCard
-          title={isInward ? 'Actual Unloading · माल उतरा' : 'Actual Loading'}
-          icon="package-variant-closed"
+          title={isInward ? 'Unloading photo · माल उतरा' : 'Loading photo'}
+          icon="camera-outline"
           tone="green"
         >
-          <Text style={styles.started}>
-            {isInward ? 'Unloading' : 'Loading'} started{' '}
-            {fmtTime(sel.loadingStartedAt)} ·{' '}
-            {fmtDur(minsSince(sel.loadingStartedAt, now))} ago
-          </Text>
-          <Field
-            label={
-              isInward ? 'Actual unloaded material' : 'Actual loaded material'
-            }
-            required
-            value={form.material}
-            onChangeText={v => set('material', v)}
-          />
-          <Field
-            label={
-              isInward ? 'Actual unloaded quantity' : 'Actual loaded quantity'
-            }
-            required
-            value={form.qty}
-            onChangeText={v => set('qty', v.replace(/[^0-9.]/g, ''))}
-            keyboardType="numeric"
-          />
-          <ChipSelect
-            label="Unit"
-            required
-            options={unitOptions}
-            value={form.unit}
-            onChange={v => set('unit', v)}
-          />
-          {!unitOptions.length ? (
-            <InfoNote icon="alert-circle-outline" tone="gold">
-              No units in the Unit master – ask Admin to add units (KG, LTR…)
-              before completing.
-            </InfoNote>
-          ) : null}
-          {changed ? (
-            <Text style={styles.changeNote}>
-              TM: {sel.material || '-'} · {sel.qty} {sel.unit} → Actual:{' '}
-              {form.material || '-'} · {form.qty || 0} {form.unit}
+          <View style={styles.startedRow}>
+            <Text style={[styles.started, styles.flexBig]}>
+              {isInward ? 'Unloading' : 'Loading'} started{' '}
+              {fmtTime(sel.loadingStartedAt)} ·{' '}
+              {fmtDur(minsSince(sel.loadingStartedAt, now))} ago
             </Text>
-          ) : null}
-          {shortBy ? (
-            <Text style={styles.warn}>
-              ⚠ Less than required ({sel.qty}). Add a remark.
-            </Text>
-          ) : null}
+            <TouchableOpacity
+              style={styles.revertBtn}
+              activeOpacity={0.8}
+              onPress={() => setRevertOpen(true)}
+              disabled={submitting}
+            >
+              <MaterialCommunityIcons name="undo-variant" size={15} color={colors.danger} />
+              <Text style={styles.revertText}>Revert</Text>
+            </TouchableOpacity>
+          </View>
+          <MultiPhotoField
+            photos={loadPhoto}
+            required
+            label={isInward ? 'Unloading photos' : 'Loading photos'}
+            title={isInward ? 'Unloading Photo' : 'Loading Photo'}
+            disabled={submitting}
+          />
           <Field
             label={isInward ? 'Unloading remarks' : 'Loading remarks'}
-            value={form.remarks}
-            onChangeText={v => set('remarks', v)}
+            value={remarks}
+            onChangeText={setRemarks}
             placeholder="Optional"
             multiline
-          />
-          <PhotoField
-            photo={loadPhoto}
-            label={isInward ? 'Unloading photo' : 'Loading photo'}
-            title={isInward ? 'Unloading Photo' : 'Loading Photo'}
-            placeholder={isInward ? 'Add unloading photo' : 'Add loading photo'}
-            disabled={submitting}
           />
           <View style={styles.gap} />
           {isInward ? (
@@ -565,50 +574,34 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
               Inward material is not billed here. After unloading, the Gate
               exits the vehicle and the trip closes.
             </InfoNote>
+          ) : needCustomer ? (
+            <InfoNote icon="account-alert-outline" tone="gold">
+              Select the customer above before completing loading.
+            </InfoNote>
           ) : (
             <InfoNote icon="file-send-outline" tone="blue">
-              Accounts gets notified to enter bill & documents ({SLA.billing} min). Gate
+              Accounts gets notified to enter the invoice ({SLA.billing} min). Gate
               exit is allowed only after that.
             </InfoNote>
           )}
         </SectionCard>
       ) : null}
 
-      {/* Completed – correct a wrong loading entry (until the bill is made) */}
+      {/* Completed – correct the photo / remark (until the bill is made) */}
       {isDone && fixing ? (
         <SectionCard title="Edit loading · लोडिंग बदलें" icon="pencil-outline">
           <Field
-            label="Loaded material"
-            required
-            value={fix.material}
-            onChangeText={v => setF('material', v)}
-          />
-          <Field
-            label="Loaded quantity"
-            required
-            value={fix.qty}
-            onChangeText={v => setF('qty', v.replace(/[^0-9.]/g, ''))}
-            keyboardType="numeric"
-          />
-          <ChipSelect
-            label="Unit"
-            required
-            options={unitOptions}
-            value={fix.unit}
-            onChange={v => setF('unit', v)}
-          />
-          <Field
             label="Loading remarks"
-            value={fix.remark}
-            onChangeText={v => setF('remark', v)}
+            value={fixRemark}
+            onChangeText={setFixRemark}
             placeholder="Optional"
             multiline
           />
-          <PhotoField
-            photo={fixPhoto}
-            label="New loading photo (only to replace)"
+          <MultiPhotoField
+            photos={fixPhoto}
+            label={isInward ? 'Unloading photos' : 'Loading photos'}
+            required
             title="Loading Photo"
-            placeholder="Replace loading photo"
             disabled={submitting}
           />
         </SectionCard>
@@ -632,24 +625,112 @@ const LoadingDetailsScreen = ({ navigation, route }) => {
       {isDone && !fixing ? (
         <>
           <InfoNote icon="check-decagram-outline" tone="green">
-            {isInward ? 'Unloaded' : 'Loaded'} {sel.loadedMaterial || '-'} ·{' '}
-            {sel.loadedQty || '-'} {sel.unit || ''}{' '}
-            {sel.loadedAt ? `at ${fmtTime(sel.loadedAt)}` : ''}. Now:{' '}
+            {isInward ? 'Unloaded' : 'Loaded'}
+            {sel.loadedAt ? ` at ${fmtTime(sel.loadedAt)}` : ''}
+            {!isInward && sel.cu ? ` for ${sel.cu}` : ''}. Now:{' '}
             {isInward && sel.status === 'BILL_GENERATED'
               ? 'ready for gate exit'
               : getTripStatusLabel(sel.status)}
             .
           </InfoNote>
-          {sel.loadingPhoto ? (
-            <Image source={{ uri: sel.loadingPhoto }} style={styles.preview} />
-          ) : null}
+          {/* Opened again later: no big previews, only count + file names */}
+          <PhotoFileList
+            urls={doneLoadingPhotos}
+            label={isInward ? 'Unloading' : 'Loading'}
+          />
         </>
       ) : null}
+      {/* Private vehicle: reason is required before the customer can be changed */}
+      <Sheet
+        visible={privateAsk}
+        onClose={() => setPrivateAsk(false)}
+        title="Change customer?"
+        subtitle={`${sel.no || ''} · Private vehicle`}
+      >
+        <InfoNote icon="shield-alert-outline" tone="gold">
+          This is a Private vehicle. The customer ({sel.cu || '-'}) can be changed
+          only with a reason. It is saved in the trip history.
+        </InfoNote>
+        <Field
+          label="Reason for change"
+          required
+          value={privateRemark}
+          onChangeText={setPrivateRemark}
+          placeholder="e.g. Customer cancelled, sent to another party"
+          multiline
+          maxLength={300}
+        />
+        <View style={styles.addRow}>
+          <GhostButton
+            label="Cancel"
+            icon="close"
+            onPress={() => setPrivateAsk(false)}
+            style={styles.flex}
+          />
+          <PrimaryButton
+            small
+            label="Continue"
+            icon="arrow-right"
+            onPress={confirmPrivateChange}
+            disabled={privateRemark.trim().length < 5}
+            style={styles.flex}
+          />
+        </View>
+      </Sheet>
+      {/* Late: acknowledge first, then Start Loading opens */}
+      <LoadingDelayAckSheet
+        trip={ackOpen ? sel : null}
+        inward={isInward}
+        mustStart
+        onClose={() => setAckOpen(false)}
+        onDone={ack => {
+          setAckOpen(false);
+          setSel(p => ({ ...p, ack }));
+        }}
+      />
+
+      {/* Start tapped by mistake → back to Waiting */}
+      <Sheet
+        visible={revertOpen}
+        onClose={() => !submitting && setRevertOpen(false)}
+        title={`Revert ${isInward ? 'unloading' : 'loading'} start`}
+        subtitle={sel.no || ''}
+      >
+        <InfoNote icon="undo-variant" tone="gold">
+          Use this only if Start was tapped by mistake. The vehicle goes back to
+          Waiting. The Transport Manager is informed and it shows in the reports.
+        </InfoNote>
+        <Field
+          label="Reason"
+          required
+          value={revertReason}
+          onChangeText={setRevertReason}
+          placeholder="e.g. Tapped by mistake, wrong vehicle"
+          multiline
+          maxLength={500}
+        />
+        <View style={styles.rowGap}>
+          <GhostButton label="Cancel" icon="close" onPress={() => setRevertOpen(false)} disabled={submitting} style={styles.flexBig} />
+          <PrimaryButton
+            small
+            tone="red"
+            label={submitting ? 'Reverting…' : 'Revert'}
+            icon="undo-variant"
+            onPress={onRevert}
+            disabled={submitting}
+            style={styles.flexBig}
+          />
+        </View>
+      </Sheet>
     </FormScreen>
   );
 };
 
 const styles = StyleSheet.create({
+  selectBtn: { marginTop: 10 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10 },
+  addText: { fontSize: 12.5, fontWeight: '700', color: colors.primary },
+  addRow: { flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' },
   flex: { flex: 1 },
   flexBig: { flex: 1.4 },
   hero: {
@@ -697,6 +778,19 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   started: { fontSize: 12, fontWeight: '700', color: colors.accent },
+  startedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  revertBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.danger,
+  },
+  revertText: { fontSize: 12, fontWeight: '700', color: colors.danger },
+  rowGap: { flexDirection: 'row', gap: 10, marginTop: 12, alignItems: 'center' },
   warn: {
     fontSize: 12,
     fontWeight: '700',

@@ -10,6 +10,7 @@ import {
   Modal,
   ActivityIndicator,
   useWindowDimensions,
+  AppState,
 } from 'react-native';
 import { Text } from '../../../components/ScaledText/ScaledText';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -204,8 +205,21 @@ const DRIVER_STEP_TIME = {
   return_factory: 'tripCompleteAt',
 };
 
-// Auto refresh while the driver is waiting for Gate / TM / Dispatch
+// Auto refresh while the driver is waiting for Gate / TM / Dispatch, and
+// while there is no trip (the Gate may start one with a direct gate-in)
 const AUTO_REFRESH_MS = 30000;
+
+// "1h 05m" / "12m"
+const fmtMins = m => {
+  if (!Number.isFinite(m) || m < 0) return '';
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h ? `${h}h ${String(r).padStart(2, '0')}m` : `${r}m`;
+};
+const minsSinceTs = at => {
+  const t = at ? new Date(at).getTime() : NaN;
+  return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 60000)) : NaN;
+};
 
 const isImageUri = value =>
   typeof value === 'string' &&
@@ -404,14 +418,42 @@ const DriverDashboardScreen = ({ navigation }) => {
 
   const waitingOnOthers =
     !!activeTrip?.id && !!activeStep?.auto && !isCompleted;
+  // No trip yet: keep checking, the Gate may have started one for this driver
+  const shouldPoll = waitingOnOthers || (!loadingTrip && !activeTrip?.id);
   useEffect(() => {
-    if (!waitingOnOthers) return undefined;
+    if (!shouldPoll) return undefined;
     const t = setInterval(
       () => fetchActiveTrip({ silent: true }),
       AUTO_REFRESH_MS,
     );
     return () => clearInterval(t);
-  }, [waitingOnOthers, fetchActiveTrip]);
+  }, [shouldPoll, fetchActiveTrip]);
+
+  // A push arrived while the app is open (e.g. "Gate-In done") → fresh trip
+  const pushKey = useSelector(state => state.notifications?.banner?.key);
+  useEffect(() => {
+    if (pushKey) fetchActiveTrip({ silent: true });
+  }, [pushKey, fetchActiveTrip]);
+
+  // Back to the app from background → fresh trip
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') fetchActiveTrip({ silent: true });
+    });
+    return () => sub.remove();
+  }, [fetchActiveTrip]);
+
+  // Return timer: starts when unloading is done, runs until back at factory
+  const returnRunning =
+    !!activeTrip?.unloadingAt &&
+    ['UNLOADING_COMPLETE', 'RETURN_TO_FACTORY'].includes(activeTrip?.status);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!returnRunning) return undefined;
+    const t = setInterval(() => setTick(x => x + 1), 30000);
+    return () => clearInterval(t);
+  }, [returnRunning]);
+  const returnMins = returnRunning ? minsSinceTs(activeTrip.unloadingAt) : NaN;
 
   // Inward ends at gate exit – the customer journey steps don't apply
   const isInwardTrip = activeTrip?.movementCategory === 'INLOADING';
@@ -540,7 +582,12 @@ const DriverDashboardScreen = ({ navigation }) => {
       }
 
       applyTrip(res.data || null);
-      toast('Arrival updated – Gate notified · गेट को सूचना गई');
+      // 200 = trip already existed (Gate did Gate-In first) → server says so
+      toast(
+        res.status === 200
+          ? res.message || 'Trip already started by Gate · गेट ने ट्रिप शुरू कर दी'
+          : 'Arrival updated – Gate notified · गेट को सूचना गई',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -1060,6 +1107,20 @@ const DriverDashboardScreen = ({ navigation }) => {
                   ? 'पहले वापसी शुरू करें, फैक्ट्री पहुँचकर ट्रिप पूरी करें'
                   : activeStep.subHi}
               </Text>
+
+              {/* Live return timer (counts from unloading) */}
+              {returnRunning && Number.isFinite(returnMins) ? (
+                <View style={styles.returnTimer}>
+                  <MaterialCommunityIcons
+                    name="timer-outline"
+                    size={16}
+                    color={Colors.primary}
+                  />
+                  <Text style={styles.returnTimerText}>
+                    Return time · वापसी का समय: {fmtMins(returnMins)}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* When each return step happened */}
               {activeStep?.key === 'return_factory' ? (
@@ -1599,6 +1660,22 @@ const DriverDashboardScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  returnTimer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: Colors.primaryBg || '#E8F5EC',
+  },
+  returnTimerText: {
+    marginLeft: 6,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
   screenRoot: {
     flex: 1,
     backgroundColor: Colors.background,

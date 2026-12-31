@@ -193,6 +193,23 @@ const ArrivedAtFactoryScreen = ({
                       <Text style={styles.vehicleDriver}>
                         Driver: {tripDriverName(trip)}
                       </Text>
+                      {trip.returnedFrom?.tripNumber ? (
+                        <View style={styles.returnedBadge}>
+                          <MaterialCommunityIcons
+                            name="home-import-outline"
+                            size={13}
+                            color={colors.primary}
+                          />
+                          <Text style={styles.returnedText}>
+                            Returned from {trip.returnedFrom.tripNumber}
+                            {Number.isFinite(trip.returnedFrom.returnTotalMins)
+                              ? ` · return ${fmtDur(
+                                  trip.returnedFrom.returnTotalMins,
+                                )}`
+                              : ''}
+                          </Text>
+                        </View>
+                      ) : null}
                       <Text
                         style={[
                           styles.vehicleWait,
@@ -238,6 +255,22 @@ const ArrivedAtFactoryScreen = ({
 };
 
 const styles = StyleSheet.create({
+  returnedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: colors.primaryBg,
+  },
+  returnedText: {
+    marginLeft: 4,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.primary,
+  },
   container: { flex: 1, backgroundColor: colors.background },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 28 },
   searchSection: { marginBottom: 12, marginTop: 12 },

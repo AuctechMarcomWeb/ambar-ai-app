@@ -17,19 +17,19 @@ import { useSelector } from 'react-redux';
 
 import colors from '../../../../themes/colors';
 import { useNow } from '../../../../hooks/useWorkflow';
-import { FLOWS, SLA, minsSince, fmtTime, toast } from '../../../../utils/workflow';
+import { FLOWS, SLA, minsSince, fmtTime } from '../../../../utils/workflow';
 import { SubShell } from '../../../../components/Workflow/Shells';
 import {
   SectionCard,
   SlaBar,
   Pill,
   EmptyState,
-  Sheet,
-  Field,
-  PrimaryButton,
-  InfoNote,
 } from '../../../../components/Workflow/WorkflowUI';
-import { acknowledgeTripDelay } from '../../../../api/trips';
+import LoadingDelayAckSheet, {
+  loadingAckLog,
+  ackExpectedBy,
+} from '../../../../components/Workflow/LoadingDelayAckSheet';
+import { formatDateTime } from '../../../../components/Formparts';
 import { fetchTripsByStatus, tripTime } from '../../../../utils/tripDashboard';
 import { getTripStatusLabel } from '../../../../utils/trip';
 import { hasRole, ROLE } from '../../../../config/roles';
@@ -59,9 +59,8 @@ const findLog = (trip, action) =>
 const toRow = trip => {
   // One log for both movements: loading (outward) = unloading (inward)
   const startLog = findLog(trip, 'LOADING_STARTED');
-  const ackLog = [...(trip.logs || [])]
-    .reverse()
-    .find(l => l.action === 'ACKNOWLEDGE_DELAY');
+  // Only this stage's acknowledgement (not the Transport Manager's earlier one)
+  const ackLog = loadingAckLog(trip);
   return {
     id: trip.id,
     trip,
@@ -84,10 +83,12 @@ const toRow = trip => {
     loadedQty: trip.actualQuantity ?? '',
     loadedAt: tripTime(trip.loadingAt),
     loadingPhoto: trip.loadingPhoto || '',
-    ack: trip.delayAcknowledgedAt
+    loadingPhotos: trip.loadingPhotos || [],
+    ack: ackLog
       ? {
-          by: ackLog?.performer?.name || 'Manager',
-          reason: trip.delayReason || '',
+          by: ackLog.performer?.name || 'Manager',
+          reason: ackLog.note || trip.delayReason || '',
+          expectedBy: ackExpectedBy(ackLog),
         }
       : null,
   };
@@ -105,9 +106,7 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
   const [ackFor, setAckFor] = useState(null);
-  const [ackReason, setAckReason] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -169,24 +168,8 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
       row: v,
     });
 
-  const openAck = v => {
-    setAckReason('');
-    setAckFor(v);
-  };
-
-  const saveAck = async () => {
-    if (ackReason.trim().length < 5)
-      return toast('Enter a reason (min 5 characters)');
-    if (submitting) return;
-    setSubmitting(true);
-    const res = await acknowledgeTripDelay({
-      tripId: ackFor.id,
-      delayReason: ackReason.trim(),
-    });
-    setSubmitting(false);
-    if (!res.success)
-      return toast(res.message || 'Could not acknowledge delay');
-    toast(`Delay acknowledged – ${ackFor.no}`);
+  const openAck = v => setAckFor(v);
+  const onAcked = () => {
     setAckFor(null);
     load();
   };
@@ -373,6 +356,9 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
                       />
                       <Text style={styles.ackDoneText} numberOfLines={1}>
                         Delay acknowledged by {v.ack.by}
+                        {v.ack.expectedBy
+                          ? ` · expected ${formatDateTime(v.ack.expectedBy)}`
+                          : ''}
                       </Text>
                     </View>
                   ) : null}
@@ -389,7 +375,11 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
                       size={15}
                       color={colors.white}
                     />
-                    <Text style={styles.ackBtnText}>Acknowledge Delay</Text>
+                    <Text style={styles.ackBtnText}>
+                      {tab === 'waiting'
+                        ? `Acknowledge Delay to start ${isInwardCat ? 'unloading' : 'loading'}`
+                        : 'Acknowledge Delay'}
+                    </Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -411,34 +401,14 @@ const MaterialLoadingScreen = ({ navigation, route }) => {
         )}
       </SectionCard>
 
-      {/* Shared delay acknowledgement – same action as Transport Manager */}
-      <Sheet
-        visible={!!ackFor}
+      {/* Delay acknowledgement – needed before Start Loading on a late trip */}
+      <LoadingDelayAckSheet
+        trip={ackFor}
+        inward={ackFor?.movementCategory === 'INLOADING'}
+        mustStart={tab === 'waiting'}
         onClose={() => setAckFor(null)}
-        title="Acknowledge Delay"
-        subtitle={ackFor ? `${ackFor.no} · ${ackFor.cu || 'Loading'}` : ''}
-      >
-        <InfoNote icon="clock-alert-outline" tone="blue">
-          Loading SLA exceeded. Record a reason so the Transport Manager is
-          updated too.
-        </InfoNote>
-        <View style={{ height: 10 }} />
-        <Field
-          label="Reason / loading update"
-          required
-          value={ackReason}
-          onChangeText={setAckReason}
-          placeholder="e.g. Material short, waiting from supplier"
-          multiline
-        />
-        <View style={{ height: 12 }} />
-        <PrimaryButton
-          label={submitting ? 'Please wait…' : 'Acknowledge Delay'}
-          icon="check-circle-outline"
-          onPress={saveAck}
-          disabled={submitting}
-        />
-      </Sheet>
+        onDone={onAcked}
+      />
     </SubShell>
   );
 };
@@ -551,6 +521,14 @@ const styles = StyleSheet.create({
     color: colors.accent,
     marginTop: 2,
   },
+  ackTimeLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.labelColor,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  ackTimeReq: { color: colors.requiredColor },
   ackDone: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   ackDoneText: {
     flex: 1,

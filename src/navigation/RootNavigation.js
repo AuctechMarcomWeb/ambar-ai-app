@@ -21,6 +21,8 @@ import Sidebar from '../components/Sidebar/Sidebar';
 import VehicleEntryScreen from '../Screens/Transport/GateMan/VehicleEntry/VehicleEntryScreen';
 import EntryConfirmationScreen from '../Screens/Transport/GateMan/VehicleEntry/EntryConfirmationScreen';
 import OtherVehicleEntryScreen from '../Screens/Transport/GateMan/OtherVehicleEntry/OtherVehicleEntryScreen';
+import VehicleRegistrationScreen from '../Screens/Transport/GateMan/VehicleRegistration/VehicleRegistrationScreen';
+import PartyMasterScreen from '../Screens/Transport/GateMan/PartyMaster/PartyMasterScreen';
 import VehicleExitScreen from '../Screens/Transport/GateMan/VehicleExit/VehicleExitScreen';
 import ExitConfirmationScreen from '../Screens/Transport/GateMan/VehicleExit/ExitConfirmationScreen';
 import TodaysEntriesScreen from '../Screens/Transport/GateMan/TodaysEntries/TodaysEntriesScreen';
@@ -191,6 +193,11 @@ const AuthStack = ({ route }) => {
         name="OtherVehicleEntry"
         component={OtherVehicleEntryScreen}
       />
+      <Stack.Screen
+        name="VehicleRegistration"
+        component={VehicleRegistrationScreen}
+      />
+      <Stack.Screen name="PartyMaster" component={PartyMasterScreen} />
       <Stack.Screen
         name="EntryConfirmation"
         component={EntryConfirmationScreen}

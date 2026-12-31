@@ -83,7 +83,18 @@ const toRow = trip => {
     loadedAt: tripTime(trip.loadingAt),
     ts: tripTime(trip.loadingAt || trip.updatedAt),
     loadingPhoto: trip.loadingPhoto || '',
+    loadingPhotos: trip.loadingPhotos?.length
+      ? trip.loadingPhotos
+      : trip.loadingPhoto
+      ? [trip.loadingPhoto]
+      : [],
     invoice: trip.billNumber || '',
+    invoices: trip.billNumbers?.length
+      ? trip.billNumbers
+      : String(trip.billNumber || '')
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean),
     billPhoto: trip.billPhoto || '',
     billRemark: trip.billRemark || '',
     invoiceAt: tripTime(trip.billGeneratedAt),

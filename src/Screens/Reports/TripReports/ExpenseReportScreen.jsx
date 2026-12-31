@@ -21,6 +21,14 @@ import {
 } from './reportKit';
 import ReportFilters from './ReportFilters';
 
+// Trip return status for the pill on each expense card
+const returnPill = rt =>
+  !rt
+    ? null
+    : rt.state === 'RETURNING'
+      ? { label: rt.startedReturn ? 'Returning' : 'Return not started', tone: 'gold', icon: 'truck-fast-outline' }
+      : { label: 'Returned', tone: 'green', icon: 'home-import-outline' };
+
 const ExpenseReportScreen = ({ navigation }) => {
   const [range, setRange] = useState('month');
   const [filters, setFilters] = useState({});
@@ -41,6 +49,12 @@ const ExpenseReportScreen = ({ navigation }) => {
           ...top.map(t => ({ label: t.expenseType, value: rupee(t.amount), tone: 'gold' })),
         ].slice(0, 4)}
       />
+      <StatRow
+        items={[
+          { label: 'Onward trip', value: rupee(summary.onwardAmount), tone: 'blue' },
+          { label: `Return trip (${summary.returnCount ?? 0})`, value: rupee(summary.returnAmount), tone: 'gold' },
+        ]}
+      />
 
       {r.error ? <Text style={rs.error}>{r.error}</Text> : null}
 
@@ -51,6 +65,8 @@ const ExpenseReportScreen = ({ navigation }) => {
       ) : (
         r.rows.map(e => {
           const late = e.plannedMins != null && e.actualMins != null && e.actualMins > e.plannedMins;
+          const rt = e.return;
+          const rp = returnPill(rt);
           return (
             <View key={e.id} style={rs.card}>
               <View style={rs.cardHead}>
@@ -64,6 +80,12 @@ const ExpenseReportScreen = ({ navigation }) => {
               </View>
               <View style={rs.tags}>
                 <Pill label={e.expenseType} tone="purple" icon="tag-outline" />
+                <Pill
+                  label={e.leg === 'RETURN' ? 'Return trip' : 'Onward trip'}
+                  tone={e.leg === 'RETURN' ? 'gold' : 'blue'}
+                  icon={e.leg === 'RETURN' ? 'keyboard-return' : 'arrow-right'}
+                />
+                {rp ? <Pill label={rp.label} tone={rp.tone} icon={rp.icon} /> : null}
               </View>
               <View style={rs.divider} />
               <KV label="Customer" value={e.customerName} />
@@ -74,6 +96,17 @@ const ExpenseReportScreen = ({ navigation }) => {
                 value={e.actualMins == null ? 'Not reached yet' : fmtMins(e.actualMins)}
                 danger={late}
               />
+              {rt ? (
+                <>
+                  <KV label="Expected return" value={fmtMins(rt.plannedMins)} />
+                  <KV
+                    label={rt.state === 'RETURNING' ? 'Return (on the way)' : 'Return time'}
+                    value={fmtMins(rt.totalMins)}
+                    danger={rt.delayMins > 0}
+                  />
+                  {rt.delayMins > 0 ? <KV label="Return delay" value={`+${fmtMins(rt.delayMins)}`} danger /> : null}
+                </>
+              ) : null}
               {e.description && e.description !== e.expenseType ? <KV label="Note" value={e.description} /> : null}
             </View>
           );

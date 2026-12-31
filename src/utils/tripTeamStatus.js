@@ -194,6 +194,7 @@ const CORRECTION_TEXT = {
   LOADING: ['Loading', 'लोडिंग'],
   BILL: ['Bill', 'बिल'],
   GATE_OUT: ['Gate-Out', 'गेट-आउट'],
+  LOADING_START: ['Loading start', 'लोडिंग शुरू'],
 };
 
 const parseMeta = m => {
@@ -219,6 +220,16 @@ export const getTimelineEvents = (trip, myUserId) =>
     const [title, titleHi, icon] =
       fix && meta?.type === 'EDIT'
         ? [`${fix[0]} edited`, `${fix[1]} बदला गया`, 'pencil-outline']
+        : meta?.type === 'UNDO' && meta?.step === 'LOADING_START'
+        ? [
+            meta.movementCategory === 'INLOADING'
+              ? 'Unloading start reverted'
+              : 'Loading start reverted',
+            meta.movementCategory === 'INLOADING'
+              ? 'अनलोडिंग शुरू वापस ली'
+              : 'लोडिंग शुरू वापस ली',
+            'undo-variant',
+          ]
         : fix && meta?.type === 'UNDO'
         ? [
             meta.toStatus === 'CANCELLED'

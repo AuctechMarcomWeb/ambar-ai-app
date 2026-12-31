@@ -247,6 +247,110 @@ export const Dropdown = ({
   );
 };
 
+// "31 Dec 2026, 4:30 PM"
+export const formatDateTime = d =>
+  d
+    ? `${formatDate(d)}, ${new Date(d).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })}`
+    : '';
+
+/**
+ * Date + time in one field (works inside sheets / modals).
+ * Android: date dialog, then time dialog.
+ * iOS: the native compact date-and-time picker (no extra modal).
+ * `minimumDate` / `maximumDate` limit the choice.
+ */
+export const DateTimeField = ({
+  value,
+  onChange,
+  placeholder = 'Select date & time',
+  minimumDate,
+  maximumDate,
+  style,
+}) => {
+  // Android: '' | 'date' | 'time'
+  const [step, setStep] = useState('');
+  const [draft, setDraft] = useState(null);
+
+  if (Platform.OS === 'ios') {
+    return (
+      <View style={[styles.field, styles.iosInlineField, style]}>
+        <Icon name="calendar-clock-outline" size={20} color="#111827" />
+        <DateTimePicker
+          value={value || new Date()}
+          mode="datetime"
+          display="compact"
+          minimumDate={minimumDate}
+          maximumDate={maximumDate}
+          onChange={(event, date) => date && onChange(date)}
+          style={styles.iosInlinePicker}
+        />
+      </View>
+    );
+  }
+
+  const open = () => {
+    setDraft(value || new Date());
+    setStep('date');
+  };
+
+  const onDate = (event, date) => {
+    if (event.type === 'dismissed' || !date) return setStep('');
+    const base = new Date(draft || value || new Date());
+    base.setFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+    setDraft(base);
+    setStep('time');
+  };
+
+  const onTime = (event, date) => {
+    setStep('');
+    if (event.type === 'dismissed' || !date) return;
+    const next = new Date(draft || value || new Date());
+    next.setHours(date.getHours(), date.getMinutes(), 0, 0);
+    onChange(next);
+  };
+
+  return (
+    <>
+      <TouchableOpacity
+        style={[styles.field, style]}
+        activeOpacity={0.8}
+        onPress={open}
+      >
+        <Text
+          style={[styles.fieldText, !value && styles.placeholderText]}
+          numberOfLines={1}
+        >
+          {value ? formatDateTime(value) : placeholder}
+        </Text>
+        <Icon name="calendar-clock-outline" size={20} color="#111827" />
+      </TouchableOpacity>
+
+      {step === 'date' && (
+        <DateTimePicker
+          value={draft || new Date()}
+          mode="date"
+          display="default"
+          minimumDate={minimumDate}
+          maximumDate={maximumDate}
+          onChange={onDate}
+        />
+      )}
+      {step === 'time' && (
+        <DateTimePicker
+          value={draft || new Date()}
+          mode="time"
+          display="default"
+          onChange={onTime}
+        />
+      )}
+    </>
+  );
+};
+
 export const DateField = ({
   value,
   onChange,
@@ -670,6 +774,8 @@ const styles = StyleSheet.create({
   },
 
   // iOS date picker
+  iosInlineField: { justifyContent: 'flex-start', gap: 8 },
+  iosInlinePicker: { flex: 1 },
   iosOverlay: {
     flex: 1,
     justifyContent: 'flex-end',

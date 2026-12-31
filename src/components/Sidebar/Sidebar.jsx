@@ -79,6 +79,17 @@ const MENU_ITEMS = [
     tint: colors.warningBg,
     accent: colors.warning,
   },
+  {
+    // Gate: add a customer / supplier that is not in the list
+    key: 'PartyMaster',
+    label: 'Customer & Supplier',
+    icon: 'account-group-outline',
+    route: 'PartyMaster',
+    menuKey: 'Transport',
+    roles: [ROLE.GATE, ROLE.SUPERADMIN, ROLE.ADMIN],
+    tint: colors.infoBg,
+    accent: colors.info,
+  },
   // {
   //   key: 'VisitorLog',
   //   label: 'Visitor Log',
