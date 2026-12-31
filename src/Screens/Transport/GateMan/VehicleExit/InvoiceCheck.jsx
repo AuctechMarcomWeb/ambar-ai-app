@@ -2,6 +2,7 @@
 // Each number is checked on the server while typing ("Invoice galat hai" if it
 // is not on this trip). The real invoice numbers are never sent to the gate:
 // the server only answers match / no match and how many invoices the trip has.
+// One box per invoice, shown automatically (2 invoices → 2 boxes).
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -23,8 +24,11 @@ const CHECK_DELAY = 450; // ms after the last key press
  * @param {{ tripId: string, total: number, disabled?: boolean,
  *   onChange: (s: { numbers: string[], ready: boolean }) => void }} props
  */
+const emptyRows = n =>
+  Array.from({ length: Math.max(n, 1) }, () => ({ value: '', state: 'empty' }));
+
 const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
-  const [rows, setRows] = useState([{ value: '', state: 'empty' }]);
+  const [rows, setRows] = useState(() => emptyRows(total));
   const timers = useRef({});
   // Ignore answers to an older value of the same row
   const latest = useRef({});
@@ -33,6 +37,11 @@ const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
     const t = timers.current;
     return () => Object.values(t).forEach(clearTimeout);
   }, []);
+
+  // Invoice count changed (list refreshed): one box per invoice again
+  useEffect(() => {
+    setRows(list => (list.length === Math.max(total, 1) ? list : emptyRows(total)));
+  }, [total]);
 
   // Tell the parent what can be sent + whether exit is allowed
   useEffect(() => {
@@ -79,26 +88,11 @@ const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
     timers.current[i] = setTimeout(() => check(i, value), CHECK_DELAY);
   };
 
-  const add = () =>
-    setRows(list =>
-      list.length >= Math.max(total, 1) ? list : [...list, { value: '', state: 'empty' }],
-    );
-  const remove = i => {
-    // Row indexes shift: drop pending checks so no answer lands on the wrong row
-    Object.values(timers.current).forEach(clearTimeout);
-    timers.current = {};
-    latest.current = {};
-    const next =
-      rows.length === 1
-        ? [{ value: '', state: 'empty' }]
-        : rows.filter((_, j) => j !== i);
-    setRows(next);
-    // Rows that were still waiting are checked again
-    next.forEach((r, j) => {
-      if (r.state === 'checking') {
-        timers.current[j] = setTimeout(() => check(j, r.value), CHECK_DELAY);
-      }
-    });
+  // Clear one box (the boxes stay: one per invoice)
+  const clear = i => {
+    clearTimeout(timers.current[i]);
+    latest.current[i] = '';
+    setRow(i, { value: '', state: 'empty' });
   };
 
   const okCount = rows.filter(r => r.state === 'ok').length;
@@ -111,7 +105,7 @@ const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
       </Text>
       <Text style={styles.sub}>
         {total > 1
-          ? `This trip has ${total} invoices – enter all of them.`
+          ? `This trip has ${total} invoices – enter all ${total}.`
           : 'Type the invoice number from the driver’s papers.'}
       </Text>
 
@@ -126,7 +120,7 @@ const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
               ]}
               value={r.value}
               onChangeText={v => onType(i, v)}
-              placeholder={total > 1 ? `Invoice ${i + 1}` : 'Invoice number'}
+              placeholder={total > 1 ? `Invoice ${i + 1} of ${total}` : 'Invoice number'}
               placeholderTextColor={colors.placeHolderColor}
               cursorColor={colors.cursorColor}
               autoCapitalize="characters"
@@ -143,12 +137,12 @@ const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
                 <MaterialCommunityIcons name="alert-circle" size={22} color={colors.danger} />
               ) : null}
             </View>
-            {rows.length > 1 ? (
+            {r.value ? (
               <TouchableOpacity
-                onPress={() => remove(i)}
+                onPress={() => clear(i)}
                 hitSlop={8}
                 disabled={disabled}
-                accessibilityLabel={`Remove invoice ${i + 1}`}
+                accessibilityLabel={`Clear invoice ${i + 1}`}
               >
                 <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -164,17 +158,6 @@ const InvoiceCheck = ({ tripId, total, disabled, onChange }) => {
         </View>
       ))}
 
-      {rows.length < total ? (
-        <TouchableOpacity
-          onPress={add}
-          style={styles.addBtn}
-          disabled={disabled}
-          accessibilityLabel="Add another invoice"
-        >
-          <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.primary} />
-          <Text style={styles.addText}>Add invoice</Text>
-        </TouchableOpacity>
-      ) : null}
 
       {total > 1 ? (
         <Text style={[styles.count, okCount >= total && styles.countOk]}>
@@ -208,18 +191,6 @@ const styles = StyleSheet.create({
   inputBad: { borderColor: colors.danger },
   stateIcon: { width: 24, alignItems: 'center' },
   bad: { fontSize: 12, fontWeight: '700', color: colors.danger, marginTop: 4 },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    marginTop: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: colors.primaryBg,
-  },
-  addText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   count: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginTop: 8 },
   countOk: { color: colors.success },
 });

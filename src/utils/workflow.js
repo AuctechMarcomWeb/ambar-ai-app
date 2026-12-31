@@ -54,6 +54,7 @@ export const HOME_ROUTE = {
   [ROLE.ACCOUNT]: 'AccountsDashboard',
   [ROLE.GATE]: 'GateDashboard',
   [ROLE.DRIVER_TRANSPORTER]: 'DriverDashboard',
+  [ROLE.FLEET_CONTROLLER]: 'FleetDashboard',
 };
 
 // ---------- Acknowledgement (SLA) time, minutes ----------

@@ -55,6 +55,7 @@ import MaintenanceDetails from '../Screens/Maintenance/MaintenanceDetails';
 import SettingsScreen from '../Screens/Settings/SettingsScreen';
 import AboutScreen from '../Screens/About/AboutScreen';
 import DirectorDashboard from '../Screens/Dashboard/DirectorDashboard/DirectorDashboard';
+import FleetDashboard from '../Screens/Dashboard/FleetDashboard/FleetDashboard';
 import MyTripsScreen from '../Screens/Transport/Driver/MyTrips/MyTripsScreen';
 import MyTripDetailsScreen from '../Screens/Transport/Driver/MyTrips/MyTripDetailsScreen';
 import TermsScreen from '../Screens/Terms/TermsScreen';
@@ -180,6 +181,7 @@ const AuthStack = ({ route }) => {
       />
       <Stack.Screen name="GateDashboard" component={GateDashboard} />
       <Stack.Screen name="DirectorDashboard" component={DirectorDashboard} />
+      <Stack.Screen name="FleetDashboard" component={FleetDashboard} />
       <Stack.Screen name="AccountsDashboard" component={AccountsDashboard} />
       <Stack.Screen name="VehicleWorkflow" component={VehicleWorkflowScreen} />
       <Stack.Screen name="VisitorLog" component={VisitorLogScreen} />

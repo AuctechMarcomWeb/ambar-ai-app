@@ -12,6 +12,12 @@ import { ROLE, normalizeRole } from '../../utils/workflow';
 import { getPrimaryRole } from '../../config/roles';
 
 const TAB = {
+  FleetDashboard: {
+    label: 'Home',
+    icon: 'home-variant-outline',
+    activeIcon: 'home-variant',
+    route: 'FleetDashboard',
+  },
   DirectorDashboard: {
     label: 'Home',
     icon: 'home-variant-outline',
@@ -136,6 +142,8 @@ const ROLE_TABS = {
   [ROLE.EMPLOYEE]: ['Dashboard', 'More'],
   [ROLE.GATE]: ['GateDashboard', 'VehicleEntry', 'VehicleExit', 'More'],
   [ROLE.DRIVER]: ['DriverDashboard', 'More'],
+  // View only: fleet position, live trips, reports
+  [ROLE.FLEET_CONTROLLER]: ['FleetDashboard', 'LiveTrips', 'Reports', 'More'],
 };
 
 const BottomNav = ({ active: activeProp }) => {

@@ -536,6 +536,9 @@ export const ROLE_MENUS = {
 
   // Driver does not see Work Management (Tasks) — only Dashboard + Transport (Live Trips)
   [ROLE.DRIVER_TRANSPORTER]: ['Dashboard', 'Transport'],
+
+  // Fleet Controller: view only (fleet dashboard, live trips, reports)
+  [ROLE.FLEET_CONTROLLER]: ['Dashboard', 'Transport'],
 };
 
 // ----------------------------------------------------

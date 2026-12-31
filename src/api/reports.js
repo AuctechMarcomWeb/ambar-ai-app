@@ -58,6 +58,31 @@ export const getDirectorReport = async (range = 'today') => {
   }
 };
 
+/**
+ * Fleet Controller dashboard (live, view only): every vehicle's position
+ * (at gate / inside / on road / returning / free / maintenance), late list,
+ * drivers free / busy, today's gate-in / gate-out / completed.
+ */
+export const getFleetDashboard = async () => {
+  try {
+    const response = await reportApi.get('/fleet');
+    const body = response?.data || {};
+    return {
+      success: body.success !== false,
+      data: body.data ?? null,
+      message: body.message || '',
+      status: response?.status ?? 200,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      data: null,
+      message: error?.response?.data?.message || error?.message || 'Could not load fleet dashboard.',
+      status: error?.response?.status ?? null,
+    };
+  }
+};
+
 /* ── Trip reports (Director / Admin) ─────────────────────────
  * Dates: startDate / endDate = YYYY-MM-DD (IST day). Default: current month.
  * Returns the whole body: { success, data, summary, pagination, drivers, ... }

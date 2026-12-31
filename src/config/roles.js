@@ -16,6 +16,7 @@ export const ROLE = Object.freeze({
   ACCOUNT: 'ACCOUNT',
   EMPLOYEE: 'EMPLOYEE',
   DRIVER_TRANSPORTER: 'DRIVER_TRANSPORTER',
+  FLEET_CONTROLLER: 'FLEET_CONTROLLER',
 });
 
 export const ALL_ROLES = Object.freeze(Object.values(ROLE));
@@ -32,6 +33,7 @@ export const ROLE_LABELS = Object.freeze({
   [ROLE.ACCOUNT]: 'Accounts',
   [ROLE.EMPLOYEE]: 'Employee',
   [ROLE.DRIVER_TRANSPORTER]: 'Driver / Transporter',
+  [ROLE.FLEET_CONTROLLER]: 'Fleet Controller',
 });
 
 // Old frontend names / human-readable names coming from the backend.
@@ -88,6 +90,8 @@ const ROLE_ALIASES = {
   Drivers: ROLE.DRIVER_TRANSPORTER,
   Transporter: ROLE.DRIVER_TRANSPORTER,
   'Drivers and Transporters': ROLE.DRIVER_TRANSPORTER,
+  FLEET_CONTROLLER: ROLE.FLEET_CONTROLLER,
+  'Fleet Controller': ROLE.FLEET_CONTROLLER,
 };
 
 // High -> low. Backend `roles` is an array, so this picks one primary role.
@@ -101,6 +105,7 @@ const ROLE_PRIORITY = [
   ROLE.GATE,
   ROLE.LOADING,
   ROLE.ACCOUNT,
+  ROLE.FLEET_CONTROLLER,
   ROLE.DRIVER_TRANSPORTER,
   ROLE.EMPLOYEE,
 ];
@@ -137,6 +142,7 @@ export const normalizeRole = role => {
   if (compact.includes('administrator')) return ROLE.ADMIN;
   if (compact === 'admin') return ROLE.ADMIN;
   if (compact.includes('director')) return ROLE.DIRECTOR;
+  if (compact.includes('fleet')) return ROLE.FLEET_CONTROLLER;
   if (compact === 'hod' || compact.includes('departmenthead')) return ROLE.HOD;
   if (compact.includes('transport')) return ROLE.TRANSPORT_MANAGER;
   if (compact.includes('dispatch')) return ROLE.DISPATCH;

@@ -106,7 +106,7 @@ const MENU_ITEMS = [
     icon: 'map-marker-path',
     route: 'LiveTrips',
     menuKey: 'Transport',
-    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC],
+    roles: [...ELEVATED_ROLES, ROLE.TM, ROLE.DM, ROLE.UM, ROLE.AC, ROLE.FLEET_CONTROLLER],
     tint: colors.primaryBg,
     accent: colors.accent,
   },
